@@ -165,3 +165,274 @@
         message: The dryer is done.
   mode: single
   max_exceeded: silent
+
+# "Away" is the one phone Home Assistant knows (person.admin): with somebody else in the house
+# and that phone gone, this still switches everything off. The five minutes ride out a phone
+# that loses its position for a moment. The plug of the kitchen cabinet lights is left alone:
+# the lights behind it are Hue lights, which the bridge cannot reach without power.
+- id: leaving_home
+  alias: Leaving home
+  description: Turns off lights, air conditioning and speakers when nobody is home, and warns when the cooktop is still on.
+  triggers:
+    - trigger: state
+      entity_id: person.admin
+      from: home
+      not_to:
+        - unknown
+        - unavailable
+      for: "00:05:00"
+  actions:
+    - if:
+        - condition: state
+          entity_id: switch.kitchen_cooktop_power
+          state: "on"
+      then:
+        - action: notify.send_message
+          target:
+            entity_id: notify.s22_tobin
+          data:
+            title: Cooktop
+            message: You have left home and the cooktop is still switched on.
+    - action: light.turn_off
+      target:
+        entity_id:
+          - light.living_room_living_room
+          - light.kitchen_kitchen
+          - light.bedroom_tobin_bedroom_tobin
+      continue_on_error: true
+    # Only the ones that are running: each command to Daikin counts against its daily limit, and
+    # pausing a speaker that is not playing has nothing to do.
+    - variables:
+        running_acs: >-
+          {{ ['climate.living_room_woonkamer_room_temperature', 'climate.bedroom_tobin_slaapkamer_room_temperature']
+             | select('is_state', ['heat', 'cool', 'heat_cool', 'dry', 'fan_only']) | list }}
+        playing_speakers: >-
+          {{ ['media_player.kitchen_keuken_wiim_sound', 'media_player.upstairs_boven_speaker']
+             | select('is_state', 'playing') | list }}
+    - if: "{{ running_acs | count > 0 }}"
+      then:
+        - action: climate.turn_off
+          target:
+            entity_id: "{{ running_acs }}"
+          continue_on_error: true
+    - if: "{{ playing_speakers | count > 0 }}"
+      then:
+        - action: media_player.media_pause
+          target:
+            entity_id: "{{ playing_speakers }}"
+          continue_on_error: true
+  mode: single
+
+# Takes the place of the schedule in the Roborock app (which has to be removed there, or the
+# robot also starts by that one). At most one run a day:
+#   - away: every day, ten minutes after leaving (between 08:00 and 20:00), or at 12:00 when
+#     the house was left before 08:00;
+#   - still home at 12:00: every other day, and always on a mopping day.
+# Thursday and Sunday are vacuum and mop, the other days vacuum only.
+- id: robot_vacuum_schedule
+  alias: Robot vacuum schedule
+  description: Starts the robot once a day when nobody is home, or at 12:00 every other day when somebody is; mops on Thursday and Sunday.
+  triggers:
+    - trigger: state
+      entity_id: person.admin
+      from: home
+      not_to:
+        - unknown
+        - unavailable
+      for: "00:10:00"
+      id: left
+    - trigger: time
+      at: "12:00:00"
+      id: noon
+  variables:
+    # Whole days since the last run began: 0 is today. 99 when the robot has never reported one.
+    days_since_clean: >-
+      {% set last = states('sensor.kitchen_saros_10r_last_clean_begin') | as_datetime(none) %}
+      {{ (now().date() - (last | as_local).date()).days if last is not none else 99 }}
+    mop_day: "{{ now().isoweekday() in [4, 7] }}"
+    away: "{{ not is_state('person.admin', 'home') }}"
+  conditions:
+    - condition: state
+      entity_id: vacuum.kitchen_saros_10r
+      state: docked
+    - condition: template
+      value_template: "{{ days_since_clean >= 1 }}"
+    - condition: or
+      conditions:
+        - condition: and
+          conditions:
+            - condition: trigger
+              id: left
+            - condition: time
+              after: "08:00:00"
+              before: "20:00:00"
+        - condition: and
+          conditions:
+            - condition: trigger
+              id: noon
+            - condition: template
+              value_template: "{{ away or mop_day or days_since_clean >= 2 }}"
+  actions:
+    - action: select.select_option
+      target:
+        entity_id: select.kitchen_saros_10r_cleaning_mode
+      data:
+        option: "{{ 'vac_and_mop' if mop_day else 'vacuum' }}"
+    - action: vacuum.start
+      target:
+        entity_id: vacuum.kitchen_saros_10r
+  mode: single
+
+# One automation for everything that needs a hand now and then. The message is made from the id
+# of the trigger that fired.
+- id: maintenance_messages
+  alias: Maintenance and fault messages
+  description: Notifies the phone about the robot's tanks, parts and errors, a Daikin fault and a low switch battery.
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.kitchen_saros_10r_dock_clean_water_box
+      from: "off"
+      to: "on"
+      id: clean_water
+    - trigger: state
+      entity_id: binary_sensor.kitchen_saros_10r_dock_dirty_water_box
+      from: "off"
+      to: "on"
+      id: dirty_water
+    - trigger: state
+      entity_id: binary_sensor.kitchen_saros_10r_dock_cleaning_fluid
+      from: "off"
+      to: "on"
+      id: cleaning_fluid
+    - trigger: state
+      entity_id: binary_sensor.kitchen_saros_10r_water_shortage
+      from: "off"
+      to: "on"
+      id: water_shortage
+    - trigger: state
+      entity_id: sensor.kitchen_saros_10r_vacuum_error
+      not_to:
+        - "none"
+        - unknown
+        - unavailable
+      id: robot_error
+    # The two tank errors already come in through the binary sensors above.
+    - trigger: state
+      entity_id: sensor.kitchen_saros_10r_dock_dock_error
+      not_to:
+        - ok
+        - water_empty
+        - waste_water_tank_full
+        - unknown
+        - unavailable
+      id: dock_error
+    # Hours of use left before the part wants cleaning or replacing.
+    - trigger: numeric_state
+      entity_id:
+        - sensor.kitchen_saros_10r_sensor_time_left
+        - sensor.kitchen_saros_10r_filter_time_left
+        - sensor.kitchen_saros_10r_main_brush_time_left
+        - sensor.kitchen_saros_10r_side_brush_time_left
+        - sensor.kitchen_saros_10r_dock_strainer_time_left
+      below: 1
+      id: robot_part
+    - trigger: state
+      entity_id:
+        - binary_sensor.living_room_woonkamer_is_in_error_state
+        - binary_sensor.living_room_woonkamer_is_in_warning_state
+        - binary_sensor.living_room_woonkamer_outdoor_unit_is_in_error_state
+        - binary_sensor.living_room_woonkamer_outdoor_unit_is_in_warning_state
+        - binary_sensor.living_room_woonkamer_gateway_is_in_error_state
+        - binary_sensor.bedroom_tobin_slaapkamer_is_in_error_state
+        - binary_sensor.bedroom_tobin_slaapkamer_is_in_warning_state
+        - binary_sensor.bedroom_tobin_slaapkamer_outdoor_unit_is_in_error_state
+        - binary_sensor.bedroom_tobin_slaapkamer_outdoor_unit_is_in_warning_state
+        - binary_sensor.bedroom_tobin_slaapkamer_gateway_is_in_error_state
+      from: "off"
+      to: "on"
+      id: daikin
+    - trigger: numeric_state
+      entity_id:
+        - sensor.living_room_ingang_battery
+        - sensor.living_room_tobin_switch_battery
+        - sensor.bedroom_tobin_hue_wall_switch_module_2_battery
+      below: 20
+      id: battery
+  actions:
+    - action: notify.send_message
+      target:
+        entity_id: notify.s22_tobin
+      data:
+        title: Home maintenance
+        message: >-
+          {% set name = trigger.to_state.name %}
+          {% set value = trigger.to_state.state %}
+          {% if trigger.id == 'clean_water' %}Robot vacuum: the clean water tank is empty or missing.
+          {% elif trigger.id == 'dirty_water' %}Robot vacuum: the dirty water tank is full or missing.
+          {% elif trigger.id == 'cleaning_fluid' %}Robot vacuum: the cleaning fluid has run out.
+          {% elif trigger.id == 'water_shortage' %}Robot vacuum: the robot is short of water.
+          {% elif trigger.id == 'robot_error' %}Robot vacuum error: {{ value | replace('_', ' ') }}.
+          {% elif trigger.id == 'dock_error' %}Robot vacuum dock error: {{ value | replace('_', ' ') }}.
+          {% elif trigger.id == 'robot_part' %}Robot vacuum part due for cleaning or replacing: {{ name | replace(' time left', '') }}.
+          {% elif trigger.id == 'daikin' %}Air conditioning fault: {{ name }}.
+          {% elif trigger.id == 'battery' %}Battery low: {{ name }} ({{ value }}%).
+          {% else %}{{ name }}: {{ value }}.
+          {% endif %}
+  mode: queued
+  max: 10
+
+# The air conditioning in the living room starts when the phone comes within 15 km of home, which
+# is about twenty minutes by car. The trigger only fires on coming inside that ring, so work has
+# to lie outside it. It heats or cools by the outside temperature of the weather forecast and
+# does nothing in between, or when the air conditioning is already running. The phone has to
+# share its location in the background for this.
+- id: climate_on_the_way_home
+  alias: Climate on the way home
+  description: Starts heating or cooling the living room when the phone comes within 15 km of home.
+  triggers:
+    - trigger: template
+      value_template: "{{ distance('person.admin', 'zone.home') | float(999) < 15 }}"
+  conditions:
+    - condition: not
+      conditions:
+        - condition: state
+          entity_id: person.admin
+          state: home
+    - condition: state
+      entity_id: climate.living_room_woonkamer_room_temperature
+      state: "off"
+  actions:
+    - choose:
+        - conditions:
+            - condition: numeric_state
+              entity_id: weather.home
+              attribute: temperature
+              below: 16
+          sequence:
+            - action: climate.set_hvac_mode
+              target:
+                entity_id: climate.living_room_woonkamer_room_temperature
+              data:
+                hvac_mode: heat
+            - action: climate.set_temperature
+              target:
+                entity_id: climate.living_room_woonkamer_room_temperature
+              data:
+                temperature: 20.5
+        - conditions:
+            - condition: numeric_state
+              entity_id: weather.home
+              attribute: temperature
+              above: 25
+          sequence:
+            - action: climate.set_hvac_mode
+              target:
+                entity_id: climate.living_room_woonkamer_room_temperature
+              data:
+                hvac_mode: cool
+            - action: climate.set_temperature
+              target:
+                entity_id: climate.living_room_woonkamer_room_temperature
+              data:
+                temperature: 24
+  mode: single
