@@ -51,9 +51,9 @@ ombi_apikey: ""
 ombi_username: ""  # Ombi login username — required by the Home Assistant ombi integration
 tdarr_apikey: ""
 
-# Mealplanner: bearer token for the app (openssl rand -hex 32) and the NEVO CSV on this
-# machine (copied to the server, never committed)
-mealplanner_api_token: ""
+# Mealplanner: the LLDAP username that takes over the existing data on first login (empty: whoever
+# logs in first) and the NEVO CSV on this machine (copied to the server, never committed)
+mealplanner_owner: ""
 mealplanner_nevo_csv: "/home/user/Projects/Personal/mealplanner/data/nevo/NEVO2025_v9.0.csv"
 
 # Calibre-web

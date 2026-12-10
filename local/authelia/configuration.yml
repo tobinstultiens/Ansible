@@ -60,6 +60,10 @@ access_control:
 identity_providers:
   oidc:
     hmac_secret: '{{ authelia_oidc_hmac_secret }}'
+    # The meal planner's web client swaps its login code for tokens from the browser.
+    cors:
+      endpoints: ['authorization', 'token', 'revocation', 'introspection', 'userinfo']
+      allowed_origins_from_client_redirect_uris: true
     jwks:
       - key_id: 'main'
         algorithm: 'RS256'
@@ -91,6 +95,36 @@ identity_providers:
         # Must be 'none': hass-oidc-auth merges the *userinfo* response into the id_token
         # claims and expects plain JSON there, not a signed JWT. The `groups` claim (used
         # for the HA admin role) arrives this way.
+        userinfo_signed_response_alg: 'none'
+        token_endpoint_auth_method: 'none'
+
+      # Meal planner app (Android) and web client: public client + PKCE, like Home Assistant.
+      # Any account may use it. Access tokens are JWTs (RS256) so the meal planner server checks
+      # them itself; offline_access gives a refresh token, so the app stays logged in. Authelia
+      # only allows http(s) redirects: the app gets its answer through an App Link on /app/login.
+      # Consent is asked once and remembered for a year.
+      - client_id: 'mealplanner'
+        client_name: 'Meal planner'
+        public: true
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        authorization_policy: 'two_factor'
+        consent_mode: 'pre-configured'
+        pre_configured_consent_duration: '1y'
+        redirect_uris:
+          - 'https://mealplanner.{{ DOMAIN }}/app/login'
+          - 'https://mealplanner.{{ DOMAIN }}/'
+        scopes:
+          - 'openid'
+          - 'profile'
+          - 'email'
+          - 'offline_access'
+        response_types:
+          - 'code'
+        grant_types:
+          - 'authorization_code'
+          - 'refresh_token'
+        access_token_signed_response_alg: 'RS256'
         userinfo_signed_response_alg: 'none'
         token_endpoint_auth_method: 'none'
 

@@ -1,7 +1,8 @@
 ---
 # Meal planner server (github.com/tobinstultiens/mealplanner): API for the Android app plus the web client.
-# Public route, no Authelia: the Android app can't do forward-auth, so the server checks its own
-# bearer token (mealplanner_api_token). /health and the web page itself are open; /api needs the token.
+# Public route, no forward-auth: the app and the web client log in with Authelia themselves (OIDC,
+# client `mealplanner` in local/authelia/configuration.yml) and send its access token, which the
+# server checks. Every Authelia account can log in and gets its own data. /health and the web page are open.
 - name: Mealplanner
   hosts: home
   become: true
@@ -18,12 +19,6 @@
     - ../vars/traefik_labels.yml
 
   tasks:
-    - name: Check the mealplanner API token is set
-      ansible.builtin.assert:
-        that: mealplanner_api_token | default('') | length >= 32
-        fail_msg: "Set mealplanner_api_token in vars/vault.yml (openssl rand -hex 32)."
-        quiet: true
-
     # The container runs as 1000:1000, so it must own its data directory.
     - name: Ensure mealplanner data dirs exist
       ansible.builtin.file:
@@ -60,14 +55,21 @@
     - name: Start mealplanner
       community.docker.docker_container:
         image: kick1999/mealplanner:latest
+        # Running the playbook updates to the newest image (Watchtower does so nightly too).
+        pull: true
         name: "{{ service }}"
         user: "1000:1000"
         env:
           TZ: Europe/Amsterdam
           HOME: /data
-          MEALPLANNER_API_TOKEN: "{{ mealplanner_api_token }}"
+          # Access tokens from this Authelia are accepted; any account it knows may log in.
+          MEALPLANNER_OIDC_ISSUER: "https://authelia.{{ DOMAIN }}"
+          # The account that takes over the data from before accounts existed; empty: whoever logs in first.
+          MEALPLANNER_OWNER: "{{ mealplanner_owner | default('') }}"
+          # Signing certificate of the release APK (public): lets Android open the app for the login redirect.
+          MEALPLANNER_ANDROID_CERTS: "82:96:AA:99:14:AA:9A:D7:7F:82:27:24:87:36:87:6B:D3:64:B5:94:4F:2C:79:9C:19:18:BE:02:39:9D:98:B8"
           MEALPLANNER_DB_URL: "jdbc:sqlite:/data/mealplanner.db"
-          # Recipes are imported from the cooking site's repo, cloned here and refreshed every 6 hours.
+          # The owner's recipes, until they set a repository of their own in the app (every account can).
           COOKING_REPO_URL: "https://github.com/tobinstultiens/cooking.git"
           COOKING_REPO_PATH: /data/cooking
           NEVO_CSV_PATH: "/data/nevo/{{ mealplanner_nevo_name }}"
