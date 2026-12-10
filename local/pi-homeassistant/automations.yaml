@@ -7,7 +7,7 @@
 
 - id: evening_lights
   alias: Evening lights
-  description: Warm light around sunset or when coming home after dark, night light at 23:00.
+  description: Warm light around sunset or when coming home after dark, slowly dimmed from 23:00.
   triggers:
     - trigger: sun
       event: sunset
@@ -37,37 +37,36 @@
               after_offset: "-00:25:00"
             - condition: time
               before: "23:00:00"
+          # The Hue zone "Basis licht" (ceiling light by the TV and the kitchen LED strip) and not
+          # the rooms' own scenes: a room scene switches on every light in the room, the kitchen
+          # table light included.
           sequence:
             - action: scene.turn_on
               target:
-                entity_id:
-                  - scene.living_room_living_room_relax
-                  - scene.kitchen_kitchen_relax
-        # Only rooms that are still lit are dimmed; a room that is off stays off.
+                entity_id: scene.basis_licht_relax
+        # Dims over four minutes, to about a third of full brightness (90 of 255). Only lights
+        # that are on and brighter than that are touched, each on its own and keeping its
+        # colour: nothing is switched on and nothing is made brighter.
         - conditions:
             - condition: trigger
               id: night
           sequence:
-            # The living room has no night light scene in Hue.
-            - if:
-                - condition: state
-                  entity_id: light.living_room_living_room
-                  state: "on"
+            - variables:
+                lit: >-
+                  {% set ns = namespace(lit=[]) %}
+                  {% for e in ['light.living_room_plafond_tv', 'light.kitchen_keuken_led', 'light.kitchen_keuken_tafel']
+                     if is_state(e, 'on') and state_attr(e, 'brightness') | int(0) > 90 %}
+                  {% set ns.lit = ns.lit + [e] %}
+                  {% endfor %}
+                  {{ ns.lit }}
+            - if: "{{ lit | count > 0 }}"
               then:
                 - action: light.turn_on
                   target:
-                    entity_id: light.living_room_plafond_tv
+                    entity_id: "{{ lit }}"
                   data:
-                    brightness_pct: 10
-                    color_temp_kelvin: 2200
-            - if:
-                - condition: state
-                  entity_id: light.kitchen_kitchen
-                  state: "on"
-              then:
-                - action: scene.turn_on
-                  target:
-                    entity_id: scene.kitchen_kitchen_nightlight
+                    brightness: 90
+                    transition: 240
   mode: single
 
 # Preset 1 is saved on the speaker in the WiiM Home app (a Spotify playlist). The speaker is in
