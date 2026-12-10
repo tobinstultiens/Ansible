@@ -64,3 +64,9 @@ calibreweb_password: ""
 discord_wud_webhook: ""
 # Gatus service health notifications
 gatus_discord_webhook: ""
+
+# Raspberry Pi at home (pi.yml): Home Assistant, reached from the NUC over Tailscale.
+# One-off auth key (login.tailscale.com/admin/settings/keys, "Generate auth key", not reusable, not
+# ephemeral). Only read while the Pi is not on the tailnet yet, so it may be expired or emptied
+# afterwards. Empty: log in by hand on the Pi with `sudo tailscale up`.
+tailscale_authkey: ""

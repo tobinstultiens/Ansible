@@ -32,6 +32,11 @@
   vars_files:
     - ../vars/vault.yml
     - ../vars/k3s.yml
+    - ../vars/pi.yml
+
+  roles:
+    # Sets pi_address_ipv4: the Raspberry Pi's address on the tailnet, empty while it is not there.
+    - pi_address
 
   tasks:
     - name: Ensures traefik dir exists
@@ -64,6 +69,21 @@
         src: ../local/traefik/k3s-routes.yml
         dest: "{{ traefik }}/dynamic/k3s-routes.yml"
         mode: "0644"
+
+    # Home Assistant on the Raspberry Pi, over Tailscale (pi.yml). No address, no route: a route
+    # to nowhere would only answer 502.
+    - name: Adding the Raspberry Pi route
+      ansible.builtin.template:
+        src: ../local/traefik/pi-routes.yml
+        dest: "{{ traefik }}/dynamic/pi-routes.yml"
+        mode: "0644"
+      when: pi_address_ipv4 | length > 0
+
+    - name: Removing the Raspberry Pi route while the Pi is not on the tailnet
+      ansible.builtin.file:
+        path: "{{ traefik }}/dynamic/pi-routes.yml"
+        state: absent
+      when: not pi_address_ipv4
 
     - name: Create proxy network
       community.docker.docker_network:

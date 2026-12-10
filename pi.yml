@@ -1,0 +1,263 @@
+---
+# Home Assistant on the Raspberry Pi at home (Raspberry Pi OS / Debian), for the devices and
+# automations on that network. The NUC stands in another building, so the Pi joins the same tailnet
+# and docker traefik on the NUC forwards pi.DOMAIN to it (vars/pi.yml, local/traefik/pi-routes.yml).
+#
+#   ansible-playbook -i pi-hosts -kK pi.yml      (-k asks for the SSH password, -K for sudo)
+#
+# First run: read "Raspberry Pi: Home Assistant at home" in README.md.
+
+- name: Raspberry Pi
+  hosts: pi
+  become: true
+  vars_files:
+    - vars/vault.yml
+    - vars/pi.yml
+  vars:
+    # Tailscale keeps one repository per distribution: `debian` for the 64-bit Raspberry Pi OS,
+    # `raspbian` for the 32-bit one. Ansible names them the same way.
+    pi_tailscale_repo: "https://pkgs.tailscale.com/stable/{{ ansible_distribution | lower }}"
+    pi_homeassistant_dir: "{{ pi_config_dir }}/homeassistant"
+    # Reverse-proxy trust, as in docker/homeassistant.yml (the reasons are written out there).
+    # Traefik runs in a container on the NUC; Docker rewrites the sender of what it forwards into
+    # the tailnet to the NUC's own Tailscale address, so that one address is the proxy. Home
+    # Assistant answers 400 to a proxied request from an address that is not listed here.
+    pi_http_managed:
+      use_x_forwarded_for: true
+      trusted_proxies:
+        - 127.0.0.1/32
+        - ::1/128
+        - "{{ pi_nuc_ipv4 }}/32"
+
+  tasks:
+    - name: Check that this is Raspberry Pi OS or Debian
+      ansible.builtin.assert:
+        that: ansible_distribution | lower in ['debian', 'raspbian']
+        fail_msg: >-
+          This playbook installs with apt from Tailscale's debian/raspbian repository;
+          this host reports {{ ansible_distribution }}.
+
+    # --- Packages ------------------------------------------------------------------
+    # deb822_repository needs python3-debian on the Pi.
+    - name: Ensure python3-debian is installed
+      ansible.builtin.apt:
+        name: python3-debian
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    # Fetches the signing key as well, into /etc/apt/keyrings.
+    - name: Add the Tailscale package repository
+      ansible.builtin.deb822_repository:
+        name: tailscale
+        types: deb
+        uris: "{{ pi_tailscale_repo }}"
+        suites: "{{ ansible_distribution_release }}"
+        components: main
+        signed_by: "{{ pi_tailscale_repo }}/{{ ansible_distribution_release }}.noarmor.gpg"
+
+    # The `docker` role is not used here: its package names are Arch's.
+    - name: Install Tailscale and Docker
+      ansible.builtin.apt:
+        name:
+          - tailscale
+          - docker.io
+          - python3-docker
+          - python3-requests
+        state: present
+        # No cache_valid_time: the package lists must be read again after the repository was added.
+        update_cache: true
+
+    - name: Ensure Tailscale and Docker are running
+      ansible.builtin.service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+      loop:
+        - tailscaled
+        - docker
+
+    - name: Add user to docker group
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: true
+
+    # --- Tailscale -----------------------------------------------------------------
+    - name: Read the Tailscale state
+      ansible.builtin.command: tailscale status --json
+      register: pi_tailscale_status
+      changed_when: false
+      failed_when: false
+
+    - name: Work out whether the Pi is on the tailnet
+      ansible.builtin.set_fact:
+        pi_tailscale_state: >-
+          {{ (pi_tailscale_status.stdout | from_json).BackendState
+             if pi_tailscale_status.rc == 0 else 'Unknown' }}
+
+    - name: Stop when the Pi is not on the tailnet and there is no auth key
+      ansible.builtin.fail:
+        msg:
+          - "Tailscale on the Pi is '{{ pi_tailscale_state }}' and tailscale_authkey in vars/vault.yml is empty."
+          - "Either make an auth key (login.tailscale.com/admin/settings/keys), put it in"
+          - "vars/vault.yml and run this playbook again, or log in by hand on the Pi with"
+          - "`sudo tailscale up` and run this playbook again."
+      when:
+        - pi_tailscale_state != 'Running'
+        - not (tailscale_authkey | default(''))
+
+    # The key is only read here, so it can be a one-off key and may have expired by the next run.
+    - name: Join the tailnet
+      ansible.builtin.command: tailscale up --auth-key={{ tailscale_authkey }}
+      when: pi_tailscale_state != 'Running'
+      changed_when: true
+      no_log: true
+
+    # The NUC looks the Pi up by this name (roles/pi_address). Set on every run, so that it also
+    # holds after a login by hand; setting the name it already has changes nothing.
+    - name: Give the Pi its name on the tailnet
+      ansible.builtin.command: tailscale set --hostname={{ pi_tailscale_name }}
+      changed_when: false
+
+    - name: Read the Pi's Tailscale address
+      ansible.builtin.command: tailscale ip -4
+      register: pi_tailscale_ip_now
+      changed_when: false
+
+    # Asked from the tailnet and not written down in vars/vault.yml.
+    - name: Look up the NUC on the tailnet
+      ansible.builtin.command: tailscale ip -4 {{ nuc_tailscale_name }}
+      register: pi_nuc_lookup
+      changed_when: false
+      failed_when: false
+
+    - name: Set the NUC's Tailscale address
+      ansible.builtin.set_fact:
+        pi_nuc_ipv4: >-
+          {{ pi_nuc_lookup.stdout | trim
+             if pi_nuc_lookup.rc == 0 and pi_nuc_lookup.stdout | trim is match('^[0-9.]+$')
+             else '' }}
+
+    # --- Home Assistant ------------------------------------------------------------
+    - name: Ensure the Home Assistant config dir exists
+      ansible.builtin.file:
+        path: "{{ pi_homeassistant_dir }}"
+        state: directory
+        mode: "0755"
+
+    # Host networking, unlike the one on the NUC: finding devices on the home network (mDNS, SSDP,
+    # broadcasts) does not work from behind Docker's bridge. /run/dbus is for Bluetooth.
+    - name: Start homeassistant
+      community.docker.docker_container:
+        image: "ghcr.io/home-assistant/home-assistant:latest"
+        name: homeassistant
+        network_mode: host
+        privileged: true
+        restart_policy: unless-stopped
+        env:
+          TZ: Europe/Amsterdam
+        volumes:
+          - "{{ pi_homeassistant_dir }}:/config"
+          - /etc/localtime:/etc/localtime:ro
+          - /run/dbus:/run/dbus:ro
+
+    # --- .storage/http -------------------------------------------------------------
+    # Edited in place and never written from nothing, as in docker/homeassistant.yml: Home
+    # Assistant reads this store without checking it, and a store with a key missing stops it at
+    # start-up. On the first run the store is not there until Home Assistant has started once, so
+    # wait for it; where it still is not there after that, the next run sets the proxy trust.
+    - name: Wait for Home Assistant to write its http store
+      ansible.builtin.wait_for:
+        path: "{{ pi_homeassistant_dir }}/.storage/http"
+        timeout: 300
+      failed_when: false
+      when: pi_nuc_ipv4 | length > 0
+
+    - name: Read the existing Home Assistant http store
+      ansible.builtin.slurp:
+        src: "{{ pi_homeassistant_dir }}/.storage/http"
+      register: pi_http_store
+      failed_when: false
+      when: pi_nuc_ipv4 | length > 0
+
+    - name: Merge the reverse-proxy settings into the http store
+      ansible.builtin.set_fact:
+        pi_http_current: "{{ pi_http_store.content | b64decode | from_json }}"
+        pi_http_wanted: >-
+          {{ pi_http_store.content | b64decode | from_json
+             | combine({'data': {'stable': pi_http_managed}}, recursive=true) }}
+      when: pi_http_store.content is defined
+
+    # Only written when one of the managed values differs, so that Home Assistant writing the
+    # same store out in its own layout does not restart it on every run.
+    - name: Write the Home Assistant http store
+      ansible.builtin.copy:
+        content: "{{ pi_http_wanted | to_nice_json }}"
+        dest: "{{ pi_homeassistant_dir }}/.storage/http"
+        owner: root
+        group: root
+        mode: "0600"
+      when:
+        - pi_http_store.content is defined
+        - pi_http_wanted != pi_http_current
+      notify: Restart homeassistant
+
+    # --- Watchtower ----------------------------------------------------------------
+    # As docker/watchtower.yml on the NUC: `latest` images, updated daily at 3 AM, with a Discord
+    # message (to the same webhook, and saying that it is the Pi) when something was updated.
+    - name: Compute Discord shoutrrr URL
+      ansible.builtin.set_fact:
+        discord_shoutrrr_url: >-
+          {{ discord_wud_webhook |
+             regex_replace('https://discord\.com/api/webhooks/([0-9]+)/(.+)', 'discord://\2@\1') }}
+      no_log: true
+
+    - name: Start watchtower
+      community.docker.docker_container:
+        image: ghcr.io/nicholas-fedor/watchtower:latest
+        name: watchtower
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock
+        env:
+          TZ: Europe/Amsterdam
+          WATCHTOWER_SCHEDULE: "0 0 3 * * *"
+          WATCHTOWER_CLEANUP: "true"
+          WATCHTOWER_NOTIFICATION_URL: "{{ discord_shoutrrr_url }}"
+          WATCHTOWER_NO_STARTUP_MESSAGE: "true"
+          WATCHTOWER_NOTIFICATION_REPORT: "true"
+          WATCHTOWER_NOTIFICATION_TEMPLATE: >-
+            {% raw %}{{- if .Report.Updated -}}
+            Updated containers on the Pi:
+            {{ range .Report.Updated }}- {{ .Name }}
+            {{ end }}{{- end -}}{% endraw %}
+        restart_policy: unless-stopped
+        state: started
+
+    # --- What is left to do ----------------------------------------------------------
+    - name: Say what is left to do by hand
+      ansible.builtin.debug:
+        msg: "{{ pi_todo | select | list }}"
+      vars:
+        pi_ip: "{{ pi_tailscale_ip_now.stdout | trim }}"
+        pi_todo:
+          - >-
+            {{ 'This Pi is ' ~ pi_tailscale_name ~ ' (' ~ pi_ip ~ ') on the tailnet. Run docker/traefik.yml and'
+               ~ ' docker/gatus.yml for the NUC once, so that https://' ~ pi_route_name ~ '.' ~ DOMAIN ~ ' is routed here.' }}
+          - >-
+            {{ 'No machine called ' ~ nuc_tailscale_name ~ ' on the tailnet (nuc_tailscale_name in vars/pi.yml), so the proxy trust is NOT set: https://'
+               ~ pi_route_name ~ '.' ~ DOMAIN ~ ' answers 400 until it is.'
+               if not pi_nuc_ipv4 else '' }}
+          - >-
+            {{ 'Home Assistant had not written .storage/http yet, so the proxy trust is NOT set. Run this playbook again in a few minutes.'
+               if pi_nuc_ipv4 and pi_http_store.content is not defined else '' }}
+          - >-
+            {{ 'On a new install: open http://' ~ ansible_host ~ ':' ~ pi_homeassistant_port ~ ' from the home network and create the owner account.' }}
+
+  handlers:
+    # The http store is only read at start-up.
+    - name: Restart homeassistant
+      community.docker.docker_container:
+        name: homeassistant
+        restart: true
+        state: started

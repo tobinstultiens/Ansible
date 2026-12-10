@@ -10,6 +10,11 @@
   vars_files:
     - ../vars/vault.yml
     - ../vars/traefik_labels.yml
+    - ../vars/pi.yml
+
+  roles:
+    # Sets pi_address_ipv4: the Raspberry Pi's address on the tailnet, empty while it is not there.
+    - pi_address
 
   tasks:
     - name: Ensure gatus config dir exists
@@ -37,6 +42,8 @@
           "{{ 'qbittorrent.' + DOMAIN }}": host-gateway
           "{{ 'calibre.' + DOMAIN }}": host-gateway
           "{{ 'prometheus.' + DOMAIN }}": host-gateway
+          # The Pi's Home Assistant is checked through Traefik and Tailscale (vars/pi.yml)
+          "{{ pi_route_name + '.' + DOMAIN }}": host-gateway
 
     - name: Start gatus
       community.docker.docker_container:

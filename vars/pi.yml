@@ -1,0 +1,17 @@
+---
+# Bridge between the docker stack on the NUC and Home Assistant on the Raspberry Pi (pi.yml).
+# Docker traefik on the NUC keeps 80/443 and TLS, and forwards <pi_route_name>.DOMAIN to the Pi
+# over Tailscale. Neither Tailscale address is written down anywhere: each machine asks its own
+# Tailscale for the other's (`tailscale ip -4 <name>`). While the NUC does not know the Pi there is
+# no route and no health check.
+
+# The two machines' names on the tailnet (`tailscale status` shows them). pi.yml gives the Pi its
+# name; the NUC's is the one it already has.
+pi_tailscale_name: raspberrypi
+nuc_tailscale_name: nucserver
+
+# <pi_route_name>.DOMAIN opens the Pi's Home Assistant. homeassistant.DOMAIN stays the NUC's.
+pi_route_name: pi
+
+# Home Assistant runs with host networking on the Pi, so this is a port of the Pi itself.
+pi_homeassistant_port: 8123

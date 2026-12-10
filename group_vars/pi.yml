@@ -1,0 +1,8 @@
+---
+# Connection settings for the Raspberry Pi (inventory: pi-hosts).
+ansible_user: pi
+ansible_port: 22
+
+# Where the containers on the Pi keep their config. Not docker_config_dir: that one comes from
+# vars/vault.yml and is the NUC's.
+pi_config_dir: "/home/{{ ansible_user }}/config"

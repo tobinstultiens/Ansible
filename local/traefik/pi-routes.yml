@@ -1,0 +1,18 @@
+---
+# Managed by Ansible: Home Assistant on the Raspberry Pi (pi.yml), reached over Tailscale.
+# No Authelia middleware: Home Assistant does its own login, like the one on the NUC, which
+# keeps the companion app and the API working.
+http:
+  routers:
+    pi-homeassistant:
+      rule: "Host(`{{ pi_route_name }}.{{ DOMAIN }}`)"
+      entryPoints:
+        - https
+      service: pi-homeassistant
+      tls:
+        certResolver: letsencrypt
+  services:
+    pi-homeassistant:
+      loadBalancer:
+        servers:
+          - url: "http://{{ pi_address_ipv4 }}:{{ pi_homeassistant_port }}"

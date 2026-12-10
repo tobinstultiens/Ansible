@@ -280,6 +280,20 @@ endpoints:
     alerts:
       - type: discord
 
+{% if pi_address_ipv4 | default('') %}
+  # Home Assistant on the Raspberry Pi at home (pi.yml). Checked on its public name, so this also
+  # covers the Traefik route and the Tailscale link between the NUC and the Pi.
+  - name: Home Assistant (Pi)
+    group: Home
+    url: https://{{ pi_route_name }}.{{ DOMAIN }}
+    interval: 2m
+    conditions:
+      - "[STATUS] >= 200"
+      - "[STATUS] < 400"
+    alerts:
+      - type: discord
+
+{% endif %}
   - name: Grocy
     group: Home
     url: http://grocy:80

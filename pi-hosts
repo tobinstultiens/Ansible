@@ -1,0 +1,8 @@
+# The Raspberry Pi at home that runs Home Assistant. Its own inventory on purpose: almost every
+# other playbook here says `hosts: all` and is written for the NUC (Arch, pacman, the containers),
+# so the Pi must never be in `hosts`. Use it with:
+#   ansible-playbook -i pi-hosts -kK pi.yml
+#
+# The user and port are in group_vars/pi.yml.
+[pi]
+raspberrypi ansible_host=raspberry

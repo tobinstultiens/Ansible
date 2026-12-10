@@ -1,0 +1,27 @@
+---
+# Looks up the Raspberry Pi's address on the tailnet, from the NUC, and exposes it as the fact
+# `pi_address_ipv4` for the calling play. Empty when this machine knows no tailnet machine by that
+# name (the Pi has not joined yet, or Tailscale is not running here): the callers then leave the
+# Pi out. The name is pi_tailscale_name in vars/pi.yml, which the calling play loads.
+# Shared by docker/traefik.yml (the route) and docker/gatus.yml (the health check).
+
+- name: Look up the Pi on the tailnet
+  ansible.builtin.command: tailscale ip -4 {{ pi_tailscale_name }}
+  register: pi_address_lookup
+  changed_when: false
+  failed_when: false
+
+- name: Set the Pi's Tailscale address
+  ansible.builtin.set_fact:
+    pi_address_ipv4: >-
+      {{ pi_address_lookup.stdout | default('') | trim
+         if pi_address_lookup.rc | default(1) == 0
+            and pi_address_lookup.stdout | default('') | trim is match('^[0-9.]+$')
+         else '' }}
+
+- name: Say when the Pi is not on the tailnet
+  ansible.builtin.debug:
+    msg: >-
+      No machine called '{{ pi_tailscale_name }}' on the tailnet, seen from this host: the Pi's
+      route and health check are left out. Run pi.yml first (README.md, "Raspberry Pi").
+  when: not pi_address_ipv4
