@@ -1,0 +1,167 @@
+# Automations of the Home Assistant on the Raspberry Pi, kept in git. pi.yml copies this file to
+# the Pi as automations_ansible.yaml, next to Home Assistant's own automations.yaml, which holds
+# the ones made in its web interface. The ones here show up there as well, but can only be
+# changed in this file: change it and run pi.yml again.
+#
+# Copied as it is and not templated, so Home Assistant's own {{ ... }} can be used.
+
+- id: evening_lights
+  alias: Evening lights
+  description: Warm light around sunset or when coming home after dark, night light at 23:00.
+  triggers:
+    - trigger: sun
+      event: sunset
+      offset: "-00:20:00"
+      id: sunset
+    - trigger: state
+      entity_id: person.admin
+      to: home
+      id: arrive
+    - trigger: time
+      at: "23:00:00"
+      id: night
+  conditions:
+    - condition: state
+      entity_id: person.admin
+      state: home
+  actions:
+    - choose:
+        - conditions:
+            - condition: trigger
+              id:
+                - sunset
+                - arrive
+            # A little wider than the trigger's offset, so that the sunset trigger itself passes.
+            - condition: sun
+              after: sunset
+              after_offset: "-00:25:00"
+            - condition: time
+              before: "23:00:00"
+          sequence:
+            - action: scene.turn_on
+              target:
+                entity_id:
+                  - scene.living_room_living_room_relax
+                  - scene.kitchen_kitchen_relax
+        # Only rooms that are still lit are dimmed; a room that is off stays off.
+        - conditions:
+            - condition: trigger
+              id: night
+          sequence:
+            # The living room has no night light scene in Hue.
+            - if:
+                - condition: state
+                  entity_id: light.living_room_living_room
+                  state: "on"
+              then:
+                - action: light.turn_on
+                  target:
+                    entity_id: light.living_room_plafond_tv
+                  data:
+                    brightness_pct: 10
+                    color_temp_kelvin: 2200
+            - if:
+                - condition: state
+                  entity_id: light.kitchen_kitchen
+                  state: "on"
+              then:
+                - action: scene.turn_on
+                  target:
+                    entity_id: scene.kitchen_kitchen_nightlight
+  mode: single
+
+# Preset 1 is saved on the speaker in the WiiM Home app (a Spotify playlist). The speaker is in
+# Home Assistant several times over; presets only go through its LinkPlay entity.
+- id: kitchen_music_when_cooking
+  alias: Kitchen music when cooking
+  description: Starts WiiM preset 1 on the kitchen speaker when a zone of the cooktop is heating.
+  # Switching the cooktop on only makes it `ready` (seen on 2026-12-10), which also happens by
+  # accident while wiping it. `run` is what Home Connect reports once a zone is set above 0.
+  triggers:
+    - trigger: state
+      entity_id: sensor.kitchen_cooktop_operation_state
+      to: run
+  conditions:
+    - condition: not
+      conditions:
+        - condition: state
+          entity_id: media_player.kitchen_keuken_wiim_sound_2
+          state: playing
+  actions:
+    # For the neighbours: late in the evening the volume is brought down to 10% before the music
+    # starts. It is never raised, and it stays where it is until someone changes it.
+    - if:
+        - condition: time
+          after: "21:00:00"
+          before: "07:00:00"
+      then:
+        - action: media_player.volume_set
+          target:
+            entity_id: media_player.kitchen_keuken_wiim_sound_2
+          data:
+            volume_level: >-
+              {{ [state_attr('media_player.kitchen_keuken_wiim_sound_2', 'volume_level') | float(0.1), 0.1] | min }}
+    - action: linkplay.play_preset
+      target:
+        entity_id: media_player.kitchen_keuken_wiim_sound_2
+      data:
+        preset_number: 1
+  mode: single
+
+# The washing machine and the dryer are each behind a Tapo P115 plug that measures their power.
+# A cycle counts as started after a minute above 10 W, and as done once the power then stays
+# under 5 W for three minutes: long enough to sit out the pauses within a programme. The limits
+# are general ones, not yet tuned to these two machines. A cycle that is running while Home
+# Assistant restarts is not reported.
+- id: washing_machine_done
+  alias: Washing machine done
+  description: Notifies the phone when the washing machine's power use shows that it has finished.
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.washok_wasmachine_current_consumption
+      above: 10
+      for: "00:01:00"
+  actions:
+    - wait_for_trigger:
+        - trigger: numeric_state
+          entity_id: sensor.washok_wasmachine_current_consumption
+          below: 5
+          for: "00:03:00"
+      # Gives up without a message, so that a machine that never drops under the limit does not
+      # keep this automation busy for good.
+      timeout: "06:00:00"
+      continue_on_timeout: false
+    - action: notify.send_message
+      target:
+        entity_id: notify.s22_tobin
+      data:
+        title: Laundry
+        message: The washing machine is done.
+  # The start trigger fires again whenever the power climbs back over 10 W within a cycle.
+  mode: single
+  max_exceeded: silent
+
+- id: dryer_done
+  alias: Dryer done
+  description: Notifies the phone when the dryer's power use shows that it has finished.
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.washok_droger_current_consumption
+      above: 10
+      for: "00:01:00"
+  actions:
+    - wait_for_trigger:
+        - trigger: numeric_state
+          entity_id: sensor.washok_droger_current_consumption
+          below: 5
+          for: "00:03:00"
+      timeout: "06:00:00"
+      continue_on_timeout: false
+    - action: notify.send_message
+      target:
+        entity_id: notify.s22_tobin
+      data:
+        title: Laundry
+        message: The dryer is done.
+  mode: single
+  max_exceeded: silent

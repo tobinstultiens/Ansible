@@ -16,8 +16,13 @@
   vars:
     # Tailscale keeps one repository per distribution: `debian` for the 64-bit Raspberry Pi OS,
     # `raspbian` for the 32-bit one. Ansible names them the same way.
-    pi_tailscale_repo: "https://pkgs.tailscale.com/stable/{{ ansible_distribution | lower }}"
+    pi_tailscale_repo: "https://pkgs.tailscale.com/stable/{{ ansible_facts['distribution'] | lower }}"
     pi_homeassistant_dir: "{{ pi_config_dir }}/homeassistant"
+    # The Daikin Onecta custom integration (see the tasks below). Watchtower only updates images and
+    # a container install has no HACS, so this pin is raised by hand:
+    # https://github.com/jwillemsen/daikin_onecta/releases (6.x needs Home Assistant 2026.12 or newer)
+    pi_daikin_onecta_version: "6.2.4"
+    pi_daikin_onecta_dir: "{{ pi_homeassistant_dir }}/custom_components/daikin_onecta"
     # Reverse-proxy trust, as in docker/homeassistant.yml (the reasons are written out there).
     # Traefik runs in a container on the NUC; Docker rewrites the sender of what it forwards into
     # the tailnet to the NUC's own Tailscale address, so that one address is the proxy. Home
@@ -32,10 +37,10 @@
   tasks:
     - name: Check that this is Raspberry Pi OS or Debian
       ansible.builtin.assert:
-        that: ansible_distribution | lower in ['debian', 'raspbian']
+        that: ansible_facts['distribution'] | lower in ['debian', 'raspbian']
         fail_msg: >-
           This playbook installs with apt from Tailscale's debian/raspbian repository;
-          this host reports {{ ansible_distribution }}.
+          this host reports {{ ansible_facts['distribution'] }}.
 
     # --- Packages ------------------------------------------------------------------
     # deb822_repository needs python3-debian on the Pi.
@@ -52,9 +57,9 @@
         name: tailscale
         types: deb
         uris: "{{ pi_tailscale_repo }}"
-        suites: "{{ ansible_distribution_release }}"
+        suites: "{{ ansible_facts['distribution_release'] }}"
         components: main
-        signed_by: "{{ pi_tailscale_repo }}/{{ ansible_distribution_release }}.noarmor.gpg"
+        signed_by: "{{ pi_tailscale_repo }}/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
 
     # The `docker` role is not used here: its package names are Arch's.
     - name: Install Tailscale and Docker
@@ -146,6 +151,48 @@
         state: directory
         mode: "0755"
 
+    # --- Daikin Onecta -------------------------------------------------------------
+    # The air conditioner's built-in Wi-Fi adapter has no local API, so Home Assistant's own
+    # "Daikin AC" integration refuses it. This custom integration goes through Daikin's cloud
+    # (the Onecta app's account) instead. Only (re)installed when the pinned version differs from
+    # the installed one; the account is linked by hand afterwards (README.md, "Daikin").
+    - name: Read the installed Daikin Onecta version
+      ansible.builtin.slurp:
+        src: "{{ pi_daikin_onecta_dir }}/manifest.json"
+      register: pi_daikin_onecta_manifest
+      failed_when: false
+
+    - name: Install the Daikin Onecta custom component
+      when: >-
+        (pi_daikin_onecta_manifest.content | default('e30=') | b64decode | from_json).version | default('')
+        != pi_daikin_onecta_version
+      notify: Restart homeassistant
+      block:
+        # So that a file the new version no longer has does not stay behind.
+        - name: Remove the other Daikin Onecta version
+          ansible.builtin.file:
+            path: "{{ pi_daikin_onecta_dir }}"
+            state: absent
+
+        - name: Ensure the Daikin Onecta dir exists
+          ansible.builtin.file:
+            path: "{{ pi_daikin_onecta_dir }}"
+            state: directory
+            mode: "0755"
+
+        # The release's source archive holds the component at
+        # daikin_onecta-<version>/custom_components/daikin_onecta/, so only that folder is taken
+        # and its three leading path parts are dropped.
+        - name: Unpack the Daikin Onecta custom component
+          ansible.builtin.unarchive:
+            src: "https://github.com/jwillemsen/daikin_onecta/archive/refs/tags/v{{ pi_daikin_onecta_version }}.tar.gz"
+            dest: "{{ pi_daikin_onecta_dir }}"
+            remote_src: true
+            extra_opts:
+              - --strip-components=3
+              - --wildcards
+              - "*/custom_components/daikin_onecta/*"
+
     # Host networking, unlike the one on the NUC: finding devices on the home network (mDNS, SSDP,
     # broadcasts) does not work from behind Docker's bridge. /run/dbus is for Bluetooth.
     - name: Start homeassistant
@@ -161,6 +208,31 @@
           - "{{ pi_homeassistant_dir }}:/config"
           - /etc/localtime:/etc/localtime:ro
           - /run/dbus:/run/dbus:ro
+
+    # --- Automations ---------------------------------------------------------------
+    # The automations kept in git (local/pi-homeassistant/automations.yaml) go into a file of their
+    # own, so that Home Assistant's automations.yaml stays what its web interface writes.
+    # configuration.yaml is Home Assistant's own as well and only gets the one line that reads the
+    # file in; on a new install it is not there until Home Assistant has started once.
+    - name: Wait for Home Assistant to write its configuration
+      ansible.builtin.wait_for:
+        path: "{{ pi_homeassistant_dir }}/configuration.yaml"
+        timeout: 300
+
+    # Not templated: the file may hold Home Assistant's own Jinja.
+    - name: Copy the automations kept in git
+      ansible.builtin.copy:
+        src: local/pi-homeassistant/automations.yaml
+        dest: "{{ pi_homeassistant_dir }}/automations_ansible.yaml"
+        mode: "0644"
+      notify: Restart homeassistant
+
+    - name: Have Home Assistant read the automations kept in git
+      ansible.builtin.lineinfile:
+        path: "{{ pi_homeassistant_dir }}/configuration.yaml"
+        line: "automation ansible: !include automations_ansible.yaml"
+        insertafter: '^automation:'
+      notify: Restart homeassistant
 
     # --- .storage/http -------------------------------------------------------------
     # Edited in place and never written from nothing, as in docker/homeassistant.yml: Home

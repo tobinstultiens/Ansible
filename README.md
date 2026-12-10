@@ -50,7 +50,7 @@ ansible-playbook -i pi-hosts -kK system-update.yml   # apt upgrade, reboot when 
 2. Run `pi.yml` (again). It ends with what is left to do.
 3. Run `docker/traefik.yml` and `docker/gatus.yml` for the NUC. While the NUC does not know the Pi on the tailnet there is no route and no health check.
 4. `pi.<DOMAIN>` needs a DNS record that points at the NUC, like the other names.
-5. Open `http://raspberrypi.local:8123` from the home network and create the owner account. This has to happen from the home network: until an account exists, anyone who opens the page can make one.
+5. Open `http://raspberrypi:8123` (plain `http`, not `https`) from the home network and create the owner account. This has to happen from the home network: until an account exists, anyone who opens the page can make one.
 6. In the Tailscale admin console, turn off key expiry for the Pi (and the NUC). Otherwise the link drops when the node key expires, after 180 days by default.
 
 Neither machine's Tailscale address is written down: each asks its own Tailscale for the other's by name (`tailscale ip -4 <name>`). The names are in `vars/pi.yml` (`raspberrypi`, which `pi.yml` sets, and `nucserver`).
@@ -61,3 +61,19 @@ Things to know:
 - **Proxy trust.** Home Assistant on the Pi only accepts proxied requests from the NUC's Tailscale address, and answers 400 to any other proxy. `pi.yml` sets this in `.storage/http`, edited in place as `docker/homeassistant.yml` does. On a new install it waits up to five minutes for Home Assistant to write that store; where it says the trust is not set, run it again.
 - **If `pi.<DOMAIN>` answers 502 or times out**, Traefik's container cannot reach the Pi's Tailscale address. Check from the NUC: `curl -I http://$(tailscale ip -4 raspberrypi):8123`, then the same from inside a container on the `proxy` network.
 - **USB sticks** (Zigbee, Z-Wave) are not passed to the container yet; that needs a `devices:` entry in `pi.yml`.
+
+### Automations
+
+The automations kept in git are in `local/pi-homeassistant/automations.yaml`. `pi.yml` copies that file to the Pi as `automations_ansible.yaml` and adds one line to Home Assistant's `configuration.yaml` to read it in; Home Assistant restarts when either changed. They show up in the web interface with the others, but can only be changed in the file. Automations made in the web interface stay in Home Assistant's own `automations.yaml`, which `pi.yml` leaves alone.
+
+### Daikin air conditioner
+
+The air conditioner's built-in Wi-Fi adapter has no local API, so Home Assistant's own "Daikin AC" integration refuses it. `pi.yml` installs the [Daikin Onecta](https://github.com/jwillemsen/daikin_onecta) custom integration instead, which goes through Daikin's cloud. Its version is pinned in `pi.yml` (`pi_daikin_onecta_version`) and raised by hand; version 6 needs Home Assistant 2026.12 or newer.
+
+Linking the account is done once, by hand:
+
+1. Log in at <https://developer.cloud.daikineurope.com> with the same login method and email address as the Onecta app, and create an application with redirect URI `https://my.home-assistant.io/redirect/oauth`. Copy its client ID and secret.
+2. In Home Assistant: Settings → Devices & services → Add integration → "Daikin Onecta". Fill in a name, the client ID and the secret, then agree and link the account.
+3. If the redirect back fails, My Home Assistant does not know this instance yet: open <https://my.home-assistant.io> and set the instance URL to `https://pi.<DOMAIN>`.
+
+Daikin's cloud allows a limited number of calls a day; the integration's default polling stays within it.
