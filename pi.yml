@@ -23,6 +23,8 @@
     # https://github.com/jwillemsen/daikin_onecta/releases (6.x needs Home Assistant 2026.12 or newer)
     pi_daikin_onecta_version: "6.2.4"
     pi_daikin_onecta_dir: "{{ pi_homeassistant_dir }}/custom_components/daikin_onecta"
+    # The line in Home Assistant's configuration.yaml that reads in the dashboard kept in git.
+    pi_lovelace_line: "lovelace: !include lovelace_ansible.yaml"
     # Reverse-proxy trust, as in docker/homeassistant.yml (the reasons are written out there).
     # Traefik runs in a container on the NUC; Docker rewrites the sender of what it forwards into
     # the tailnet to the NUC's own Tailscale address, so that one address is the proxy. Home
@@ -232,6 +234,46 @@
         path: "{{ pi_homeassistant_dir }}/configuration.yaml"
         line: "automation ansible: !include automations_ansible.yaml"
         insertafter: '^automation:'
+      notify: Restart homeassistant
+
+    # --- Dashboard -----------------------------------------------------------------
+    # The dashboard kept in git (local/pi-homeassistant/dashboard.yaml) is one more entry in the
+    # sidebar, next to the dashboards made in the web interface. Home Assistant reads the dashboard
+    # file again on every reload of the page, so only its registration (lovelace.yaml and the line
+    # in configuration.yaml) needs a restart.
+    - name: Copy the dashboard kept in git
+      ansible.builtin.copy:
+        src: local/pi-homeassistant/dashboard.yaml
+        dest: "{{ pi_homeassistant_dir }}/dashboard_ansible.yaml"
+        mode: "0644"
+
+    - name: Copy the registration of the dashboard kept in git
+      ansible.builtin.copy:
+        src: local/pi-homeassistant/lovelace.yaml
+        dest: "{{ pi_homeassistant_dir }}/lovelace_ansible.yaml"
+        mode: "0644"
+      notify: Restart homeassistant
+
+    # A second `lovelace:` in configuration.yaml would stop Home Assistant at start-up, so a
+    # section that somebody wrote there by hand is reported and not added to.
+    - name: Read Home Assistant's configuration
+      ansible.builtin.slurp:
+        src: "{{ pi_homeassistant_dir }}/configuration.yaml"
+      register: pi_configuration
+
+    - name: Check that configuration.yaml has no lovelace section of its own
+      ansible.builtin.assert:
+        that: >-
+          (pi_configuration.content | b64decode).splitlines()
+          | select('match', '^lovelace:') | reject('equalto', pi_lovelace_line) | list | length == 0
+        fail_msg: >-
+          configuration.yaml on the Pi already has a `lovelace:` section. Move it into
+          local/pi-homeassistant/lovelace.yaml and remove it there, then run this playbook again.
+
+    - name: Have Home Assistant read the registration of the dashboard
+      ansible.builtin.lineinfile:
+        path: "{{ pi_homeassistant_dir }}/configuration.yaml"
+        line: "{{ pi_lovelace_line }}"
       notify: Restart homeassistant
 
     # --- .storage/http -------------------------------------------------------------

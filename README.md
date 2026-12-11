@@ -66,6 +66,10 @@ Things to know:
 
 The automations kept in git are in `local/pi-homeassistant/automations.yaml`. `pi.yml` copies that file to the Pi as `automations_ansible.yaml` and adds one line to Home Assistant's `configuration.yaml` to read it in; Home Assistant restarts when either changed. They show up in the web interface with the others, but can only be changed in the file. Automations made in the web interface stay in Home Assistant's own `automations.yaml`, which `pi.yml` leaves alone.
 
+### Dashboard
+
+The dashboard "Home" in the sidebar is `local/pi-homeassistant/dashboard.yaml`: a tab with shortcuts and controls, and a tab with every automation next to the things it watches. `pi.yml` copies it to the Pi as `dashboard_ansible.yaml`; `local/pi-homeassistant/lovelace.yaml` puts it in the sidebar. It cannot be edited in the web interface: change the file, run `pi.yml` and reload the page (no restart needed for that). The dashboards made in the web interface, "Overview" included, are left alone.
+
 ### Daikin air conditioner
 
 The air conditioner's built-in Wi-Fi adapter has no local API, so Home Assistant's own "Daikin AC" integration refuses it. `pi.yml` installs the [Daikin Onecta](https://github.com/jwillemsen/daikin_onecta) custom integration instead, which goes through Daikin's cloud. Its version is pinned in `pi.yml` (`pi_daikin_onecta_version`) and raised by hand; version 6 needs Home Assistant 2026.12 or newer.

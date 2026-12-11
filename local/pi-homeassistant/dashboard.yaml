@@ -1,0 +1,468 @@
+# The dashboard "Home" of the Home Assistant on the Raspberry Pi, kept in git. pi.yml copies this
+# file to the Pi as dashboard_ansible.yaml; lovelace.yaml puts it in the sidebar. It cannot be
+# edited in the web interface: change it here, run pi.yml and reload the page.
+#
+# Two tabs: "Home" with the shortcuts and controls, "Automations" with each automation from
+# automations.yaml next to the things it watches. Only Home Assistant's own cards are used.
+#
+# A tile that is a shortcut has to name an entity, which only gives it a place to hang on; what it
+# does is in tap_action. icon_tap_action repeats it, or tapping the icon would do the entity's own
+# thing (switch an automation off, for one).
+
+title: Home
+
+views:
+  # ---------------------------------------------------------------------------------------------
+  - title: Home
+    path: home
+    icon: mdi:home
+    type: sections
+    max_columns: 4
+    badges:
+      - type: entity
+        entity: person.admin
+        name: Tobin
+      - type: entity
+        entity: weather.home
+        name: Weather
+      - type: entity
+        entity: sensor.living_room_woonkamer_room_temperature
+        name: Living room
+      - type: entity
+        entity: sensor.bedroom_tobin_slaapkamer_room_temperature
+        name: Bedroom
+      - type: entity
+        entity: vacuum.kitchen_saros_10r
+        name: Robot
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Shortcuts
+            icon: mdi:gesture-tap
+          # Runs what "Leaving home" does, without waiting for the phone to be gone.
+          - type: tile
+            entity: automation.leaving_home
+            name: Everything off
+            icon: mdi:power
+            color: red
+            hide_state: true
+            tap_action: &everything_off
+              action: perform-action
+              perform_action: automation.trigger
+              target:
+                entity_id: automation.leaving_home
+              data:
+                skip_condition: true
+              confirmation:
+                text: Turn off the lights, the air conditioning and the speakers?
+            icon_tap_action: *everything_off
+          - type: tile
+            entity: light.basis_licht
+            name: All lights off
+            icon: mdi:lightbulb-off
+            color: amber
+            hide_state: true
+            tap_action: &lights_off
+              action: perform-action
+              perform_action: light.turn_off
+              target:
+                entity_id:
+                  - light.living_room_living_room
+                  - light.kitchen_kitchen
+                  - light.bedroom_tobin_bedroom_tobin
+            icon_tap_action: *lights_off
+          # The four scenes are those of the Hue zone "Basis licht": the ceiling light by the TV
+          # and the kitchen LED strip, without the kitchen table light.
+          - type: tile
+            entity: scene.basis_licht_relax
+            name: Relax
+            icon: mdi:sofa
+            color: orange
+            hide_state: true
+            tap_action: &scene_relax
+              action: perform-action
+              perform_action: scene.turn_on
+              target:
+                entity_id: scene.basis_licht_relax
+            icon_tap_action: *scene_relax
+          - type: tile
+            entity: scene.basis_licht_read
+            name: Read
+            icon: mdi:book-open-variant
+            color: yellow
+            hide_state: true
+            tap_action: &scene_read
+              action: perform-action
+              perform_action: scene.turn_on
+              target:
+                entity_id: scene.basis_licht_read
+            icon_tap_action: *scene_read
+          - type: tile
+            entity: scene.basis_licht_energize
+            name: Energize
+            icon: mdi:white-balance-sunny
+            color: light-blue
+            hide_state: true
+            tap_action: &scene_energize
+              action: perform-action
+              perform_action: scene.turn_on
+              target:
+                entity_id: scene.basis_licht_energize
+            icon_tap_action: *scene_energize
+          - type: tile
+            entity: scene.basis_licht_nightlight
+            name: Nightlight
+            icon: mdi:weather-night
+            color: deep-purple
+            hide_state: true
+            tap_action: &scene_nightlight
+              action: perform-action
+              perform_action: scene.turn_on
+              target:
+                entity_id: scene.basis_licht_nightlight
+            icon_tap_action: *scene_nightlight
+          # Preset 1 of each speaker, saved in the WiiM Home app. Presets only go through the
+          # speakers' LinkPlay entities.
+          - type: tile
+            entity: media_player.kitchen_keuken_wiim_sound_2
+            name: Kitchen playlist
+            icon: mdi:playlist-music
+            color: green
+            hide_state: true
+            tap_action: &kitchen_playlist
+              action: perform-action
+              perform_action: linkplay.play_preset
+              target:
+                entity_id: media_player.kitchen_keuken_wiim_sound_2
+              data:
+                preset_number: 1
+            icon_tap_action: *kitchen_playlist
+          - type: tile
+            entity: media_player.upstairs_boven_speaker_2
+            name: Gym playlist
+            icon: mdi:dumbbell
+            color: green
+            hide_state: true
+            tap_action: &gym_playlist
+              action: perform-action
+              perform_action: linkplay.play_preset
+              target:
+                entity_id: media_player.upstairs_boven_speaker_2
+              data:
+                preset_number: 1
+            icon_tap_action: *gym_playlist
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Lights
+            icon: mdi:lightbulb-group
+          - type: tile
+            entity: light.living_room_living_room
+            name: Living room
+            features:
+              - type: light-brightness
+          - type: tile
+            entity: light.kitchen_kitchen
+            name: Kitchen
+            features:
+              - type: light-brightness
+          - type: tile
+            entity: light.kitchen_keuken_tafel
+            name: Kitchen table
+            features:
+              - type: light-brightness
+          - type: tile
+            entity: light.bedroom_tobin_bedroom_tobin
+            name: Bedroom
+            features:
+              - type: light-brightness
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Climate
+            icon: mdi:thermostat
+          - type: tile
+            entity: climate.living_room_woonkamer_room_temperature
+            name: Living room
+            grid_options:
+              columns: 12
+            features:
+              - type: climate-hvac-modes
+                hvac_modes:
+                  - "off"
+                  - heat
+                  - cool
+              - type: target-temperature
+          - type: tile
+            entity: climate.bedroom_tobin_slaapkamer_room_temperature
+            name: Bedroom
+            grid_options:
+              columns: 12
+            features:
+              - type: climate-hvac-modes
+                hvac_modes:
+                  - "off"
+                  - heat
+                  - cool
+              - type: target-temperature
+          - type: tile
+            entity: sensor.living_room_woonkamer_outdoor_temperature
+            name: Outside
+          - type: tile
+            entity: weather.home
+            name: Weather
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Music and TV
+            icon: mdi:speaker
+          - type: media-control
+            entity: media_player.kitchen_keuken_wiim_sound
+            name: Kitchen speaker
+            grid_options:
+              columns: 12
+          - type: media-control
+            entity: media_player.upstairs_boven_speaker
+            name: Gym speaker
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: media_player.living_room_lg_webos_tv_oled55c16la
+            name: TV
+            icon: mdi:television
+          - type: tile
+            entity: media_player.living_room_playstation_5
+            name: PlayStation
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Robot vacuum
+            icon: mdi:robot-vacuum
+          - type: tile
+            entity: vacuum.kitchen_saros_10r
+            name: Robot
+            grid_options:
+              columns: 12
+            features:
+              - type: vacuum-commands
+                commands:
+                  - start_pause
+                  - return_home
+          # What a run started here does. The schedule sets it itself before each of its runs.
+          - type: tile
+            entity: select.kitchen_saros_10r_cleaning_mode
+            name: Next run
+            grid_options:
+              columns: 12
+            features:
+              - type: select-options
+          - type: tile
+            entity: sensor.kitchen_saros_10r_battery
+            name: Battery
+          - type: tile
+            entity: sensor.kitchen_saros_10r_last_clean_begin
+            name: Last run
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Appliances
+            icon: mdi:washing-machine
+          - type: tile
+            entity: sensor.washok_wasmachine_current_consumption
+            name: Washing machine
+            icon: mdi:washing-machine
+          - type: tile
+            entity: sensor.washok_droger_current_consumption
+            name: Dryer
+            icon: mdi:tumble-dryer
+          - type: tile
+            entity: sensor.kitchen_cooktop_operation_state
+            name: Cooktop
+            icon: mdi:stove
+
+  # ---------------------------------------------------------------------------------------------
+  # One section per subject: first the automations (on or off, and when they last ran), then what
+  # they look at. Tapping an automation opens it, with "Run actions" and its traces; tapping its
+  # icon switches it on or off.
+  - title: Automations
+    path: automations
+    icon: mdi:robot
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Lights and presence
+            icon: mdi:home-account
+          - type: tile
+            entity: automation.evening_lights
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: automation.leaving_home
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: person.admin
+            name: Tobin
+          - type: tile
+            entity: sensor.sun_next_setting
+            name: Next sunset
+            icon: mdi:weather-sunset-down
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Climate
+            icon: mdi:thermostat
+          - type: tile
+            entity: automation.climate_on_the_way_home
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: climate.living_room_woonkamer_room_temperature
+            name: Living room
+          - type: tile
+            entity: weather.home
+            name: Weather
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Robot vacuum
+            icon: mdi:robot-vacuum
+          - type: tile
+            entity: automation.robot_vacuum_schedule
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: sensor.kitchen_saros_10r_status
+            name: Robot
+          - type: tile
+            entity: sensor.kitchen_saros_10r_last_clean_begin
+            name: Last run
+          - type: tile
+            entity: select.kitchen_saros_10r_cleaning_mode
+            name: Mode
+          - type: tile
+            entity: sensor.kitchen_saros_10r_cleaning_area
+            name: Last area
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Kitchen
+            icon: mdi:stove
+          - type: tile
+            entity: automation.kitchen_music_when_cooking
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: sensor.kitchen_cooktop_operation_state
+            name: Cooktop
+            icon: mdi:stove
+          - type: tile
+            entity: media_player.kitchen_keuken_wiim_sound
+            name: Kitchen speaker
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Laundry
+            icon: mdi:washing-machine
+          - type: tile
+            entity: automation.washing_machine_done
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: automation.dryer_done
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: sensor.washok_wasmachine_current_consumption
+            name: Washing machine
+            icon: mdi:washing-machine
+          - type: tile
+            entity: sensor.washok_droger_current_consumption
+            name: Dryer
+            icon: mdi:tumble-dryer
+          - type: tile
+            entity: sensor.washok_wasmachine_today_s_consumption
+            name: Washing today
+          - type: tile
+            entity: sensor.washok_droger_today_s_consumption
+            name: Drying today
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Maintenance
+            icon: mdi:wrench
+          - type: tile
+            entity: automation.maintenance_and_fault_messages
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: sensor.kitchen_saros_10r_vacuum_error
+            name: Robot error
+          - type: tile
+            entity: sensor.kitchen_saros_10r_dock_dock_error
+            name: Dock error
+          - type: tile
+            entity: binary_sensor.kitchen_saros_10r_dock_clean_water_box
+            name: Clean water
+          - type: tile
+            entity: binary_sensor.kitchen_saros_10r_dock_dirty_water_box
+            name: Dirty water
+          - type: tile
+            entity: sensor.kitchen_saros_10r_sensor_time_left
+            name: Sensors, hours left
+          - type: tile
+            entity: sensor.kitchen_saros_10r_filter_time_left
+            name: Filter, hours left
+          - type: tile
+            entity: binary_sensor.living_room_woonkamer_is_in_error_state
+            name: Living room AC
+          - type: tile
+            entity: binary_sensor.bedroom_tobin_slaapkamer_is_in_error_state
+            name: Bedroom AC
+          - type: tile
+            entity: sensor.living_room_ingang_battery
+            name: Entrance switch
+          - type: tile
+            entity: sensor.living_room_tobin_switch_battery
+            name: Dimmer switch
+          - type: tile
+            entity: sensor.bedroom_tobin_hue_wall_switch_module_2_battery
+            name: Bedroom switch
