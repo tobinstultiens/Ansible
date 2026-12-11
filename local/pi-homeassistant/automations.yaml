@@ -380,17 +380,21 @@
   mode: queued
   max: 10
 
-# The air conditioning in the living room starts when the phone comes within 15 km of home, which
-# is about twenty minutes by car. The trigger only fires on coming inside that ring, so work has
-# to lie outside it. It heats or cools by the outside temperature of the weather forecast and
-# does nothing in between, or when the air conditioning is already running. The phone has to
-# share its location in the background for this.
+# The air conditioning in the living room starts when the phone comes into the zone "Near home",
+# a circle of 15 km around the house made in Home Assistant's web interface (about twenty minutes
+# by car; work has to lie outside it). A zone and not a distance worked out here: the phone only
+# reports on the way when it crosses the edge of a zone it knows, and on 2026-12-11 its first
+# position inside 15 km was the house itself. It heats or cools by the outside temperature of the
+# weather forecast and does nothing in between, or when the air conditioning is already running.
+# The zone is passive, so the person is never "Near home", only home or away.
 - id: climate_on_the_way_home
   alias: Climate on the way home
-  description: Starts heating or cooling the living room when the phone comes within 15 km of home.
+  description: Starts heating or cooling the living room when the phone comes into the zone "Near home".
   triggers:
-    - trigger: template
-      value_template: "{{ distance('person.admin', 'zone.home') | float(999) < 15 }}"
+    - trigger: zone
+      entity_id: person.admin
+      zone: zone.near_home
+      event: enter
   conditions:
     - condition: not
       conditions:
