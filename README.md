@@ -70,6 +70,14 @@ The automations kept in git are in `local/pi-homeassistant/automations.yaml`. `p
 
 The dashboard "Home" in the sidebar is `local/pi-homeassistant/dashboard.yaml`: a tab with shortcuts and controls, and a tab with every automation next to the things it watches. `pi.yml` copies it to the Pi as `dashboard_ansible.yaml`; `local/pi-homeassistant/lovelace.yaml` puts it in the sidebar. It cannot be edited in the web interface: change the file, run `pi.yml` and reload the page (no restart needed for that). The dashboards made in the web interface, "Overview" included, are left alone.
 
+### Matter
+
+Home Assistant's Matter integration needs a Matter server next to it. `pi.yml` starts one as the container `matter-server` ([matter.js server](https://github.com/matter-js/matterjs-server), provided without support for container installs), with its data in `matter-server` under the Pi's config directory. That folder holds the keys of every paired device: losing it means pairing them all again.
+
+Linking it is done once, by hand: Settings → Devices & services → Add integration → "Matter", with the address `ws://localhost:5580/ws`.
+
+Devices that use Matter over Thread (IKEA's sensors, for one) also need a Thread border router on the home network. The Pi is not one.
+
 ### Daikin air conditioner
 
 The air conditioner's built-in Wi-Fi adapter has no local API, so Home Assistant's own "Daikin AC" integration refuses it. `pi.yml` installs the [Daikin Onecta](https://github.com/jwillemsen/daikin_onecta) custom integration instead, which goes through Daikin's cloud. Its version is pinned in `pi.yml` (`pi_daikin_onecta_version`) and raised by hand; version 6 needs Home Assistant 2026.12 or newer.

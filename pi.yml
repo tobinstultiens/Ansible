@@ -18,6 +18,7 @@
     # `raspbian` for the 32-bit one. Ansible names them the same way.
     pi_tailscale_repo: "https://pkgs.tailscale.com/stable/{{ ansible_facts['distribution'] | lower }}"
     pi_homeassistant_dir: "{{ pi_config_dir }}/homeassistant"
+    pi_matter_dir: "{{ pi_config_dir }}/matter-server"
     # The Daikin Onecta custom integration (see the tasks below). Watchtower only updates images and
     # a container install has no HACS, so this pin is raised by hand:
     # https://github.com/jwillemsen/daikin_onecta/releases (6.x needs Home Assistant 2026.12 or newer)
@@ -316,6 +317,33 @@
         - pi_http_store.content is defined
         - pi_http_wanted != pi_http_current
       notify: Restart homeassistant
+
+    # --- Matter --------------------------------------------------------------------
+    # Home Assistant's Matter integration does not speak Matter itself: it connects to a Matter
+    # server (ws://localhost:5580/ws). Home Assistant OS installs that as an app; on a container
+    # install it is a container of its own, which its makers provide without support. Host
+    # networking, because Matter is IPv6 multicast on the home network. The WebSocket has no login,
+    # so it only listens on the Pi itself. The image runs as user 1000 and must own its data dir,
+    # which holds the keys of every paired device.
+    - name: Ensure the Matter server data dir exists
+      ansible.builtin.file:
+        path: "{{ pi_matter_dir }}"
+        state: directory
+        owner: "1000"
+        group: "1000"
+        mode: "0750"
+
+    - name: Start the Matter server
+      community.docker.docker_container:
+        image: ghcr.io/matter-js/matterjs-server:latest
+        name: matter-server
+        network_mode: host
+        restart_policy: unless-stopped
+        env:
+          TZ: Europe/Amsterdam
+          LISTEN_ADDRESS: "127.0.0.1,::1"
+        volumes:
+          - "{{ pi_matter_dir }}:/data"
 
     # --- Watchtower ----------------------------------------------------------------
     # As docker/watchtower.yml on the NUC: `latest` images, updated daily at 3 AM, with a Discord
