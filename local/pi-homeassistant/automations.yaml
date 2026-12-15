@@ -40,10 +40,16 @@
           # The Hue zone "Basis licht" (ceiling light by the TV and the kitchen LED strip) and not
           # the rooms' own scenes: a room scene switches on every light in the room, the kitchen
           # table light included.
+          # Brighter than the scene's own level (143 of 255), in the scene's warm colour. Around
+          # sunset it fades in over five minutes; when coming home in the dark it is there in a
+          # few seconds.
           sequence:
-            - action: scene.turn_on
+            - action: hue.activate_scene
               target:
                 entity_id: scene.basis_licht_relax
+              data:
+                brightness: 215
+                transition: "{{ 300 if trigger.id == 'sunset' else 5 }}"
         # Dims over four minutes, to about a third of full brightness (90 of 255). Only lights
         # that are on and brighter than that are touched, each on its own and keeping its
         # colour: nothing is switched on and nothing is made brighter.
