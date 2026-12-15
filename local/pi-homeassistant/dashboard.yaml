@@ -316,6 +316,19 @@ views:
               - state
               - last_triggered
           - type: tile
+            entity: automation.bedtime_reminder
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: sensor.sleep_as_android_next_alarm
+            name: Next alarm
+            icon: mdi:alarm
+            grid_options:
+              columns: 12
+          - type: tile
             entity: person.admin
             name: Tobin
           - type: tile

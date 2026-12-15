@@ -75,6 +75,89 @@
                     transition: 240
   mode: single
 
+# Sleep as Android works out the bedtime itself, from the next alarm and the sleep goal set in
+# the app, and reports it as "time to bed" (seen on 2026-12-12 at 22:45 for an alarm at 09:00).
+# "Still downstairs" is a light being on in the living room or the kitchen: there is no motion
+# sensor. Each round is three slow dips to about a third of a light's own brightness and back;
+# rounds come every five minutes, for an hour at most, and stop once those lights are off.
+# Only brightness is sent, to lights that are on: nothing is switched on and no colour changes.
+# A round that happens to run at 23:00 sharp can undo that evening's dimming.
+- id: bedtime_reminder
+  alias: Bedtime reminder
+  description: Pulses the downstairs lights that are on when Sleep as Android says it is time for bed, every five minutes until they are off.
+  triggers:
+    - trigger: state
+      entity_id: event.sleep_as_android_user_notification
+      not_from: unavailable
+      not_to:
+        - unavailable
+        - unknown
+  conditions:
+    - condition: state
+      entity_id: event.sleep_as_android_user_notification
+      attribute: event_type
+      state: time_to_bed_alarm_alert
+    - condition: state
+      entity_id: person.admin
+      state: home
+  actions:
+    - repeat:
+        while:
+          - condition: template
+            value_template: "{{ repeat.index <= 12 }}"
+          - condition: state
+            entity_id: person.admin
+            state: home
+          - condition: or
+            conditions:
+              - condition: state
+                entity_id: light.living_room_living_room
+                state: "on"
+              - condition: state
+                entity_id: light.kitchen_kitchen
+                state: "on"
+        sequence:
+          # Taken again every round, so that a level changed in between is the one returned to.
+          - variables:
+              lit: >-
+                {% set ns = namespace(lit=[]) %}
+                {% for e in ['light.living_room_plafond_tv', 'light.kitchen_keuken_led', 'light.kitchen_keuken_tafel']
+                   if is_state(e, 'on') %}
+                {% set ns.lit = ns.lit + [{'entity_id': e, 'brightness': state_attr(e, 'brightness') | int(128)}] %}
+                {% endfor %}
+                {{ ns.lit }}
+          - repeat:
+              count: 3
+              sequence:
+                - repeat:
+                    for_each: "{{ lit }}"
+                    sequence:
+                      - if: "{{ is_state(repeat.item.entity_id, 'on') }}"
+                        then:
+                          - action: light.turn_on
+                            target:
+                              entity_id: "{{ repeat.item.entity_id }}"
+                            data:
+                              brightness: "{{ [(repeat.item.brightness * 0.3) | int, 1] | max }}"
+                              transition: 1
+                - delay: "00:00:02"
+                # A light switched off during the dip stays off.
+                - repeat:
+                    for_each: "{{ lit }}"
+                    sequence:
+                      - if: "{{ is_state(repeat.item.entity_id, 'on') }}"
+                        then:
+                          - action: light.turn_on
+                            target:
+                              entity_id: "{{ repeat.item.entity_id }}"
+                            data:
+                              brightness: "{{ repeat.item.brightness }}"
+                              transition: 1
+                - delay: "00:00:02"
+          - delay: "00:05:00"
+  mode: single
+  max_exceeded: silent
+
 # Preset 1 is saved on the speaker in the WiiM Home app (a Spotify playlist). The speaker is in
 # Home Assistant several times over; presets only go through its LinkPlay entity.
 - id: kitchen_music_when_cooking
