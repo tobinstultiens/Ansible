@@ -447,6 +447,13 @@ views:
               - state
               - last_triggered
           - type: tile
+            entity: automation.hue_reload_after_a_failed_start
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
             entity: sensor.kitchen_saros_10r_vacuum_error
             name: Robot error
           - type: tile

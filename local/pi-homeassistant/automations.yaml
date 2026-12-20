@@ -469,6 +469,48 @@
   mode: queued
   max: 10
 
+# After a power cut the Pi is up before the Hue bridge is: the bridge is on the network but still
+# answers HTTP 500, which Home Assistant takes for a fault and not for "not ready yet", so it
+# never tries again and every Hue light is gone until the integration is reloaded by hand (seen
+# on 2026-12-20). Home Assistant has no setting for this. This looks once a minute, for a quarter
+# of an hour after each start, and reloads the integration for as long as it has failed. On a
+# normal start it looks once and stops. The integration is found through one of its lights, so
+# that no id of this one install is written down here.
+- id: hue_reload_after_failed_start
+  alias: Hue reload after a failed start
+  description: Sets the Hue bridge up again when it was not ready yet while Home Assistant started.
+  triggers:
+    - trigger: homeassistant
+      event: start
+  variables:
+    hue_entry: "{{ config_entry_id('light.living_room_living_room') }}"
+  actions:
+    - repeat:
+        sequence:
+          - delay: "00:01:00"
+          - if:
+              - condition: template
+                value_template: "{{ config_entry_attr(hue_entry, 'state') == 'setup_error' }}"
+            then:
+              - action: homeassistant.reload_config_entry
+                data:
+                  entry_id: "{{ hue_entry }}"
+                continue_on_error: true
+        until:
+          - condition: template
+            value_template: "{{ config_entry_attr(hue_entry, 'state') == 'loaded' or repeat.index >= 15 }}"
+    - if:
+        - condition: template
+          value_template: "{{ config_entry_attr(hue_entry, 'state') != 'loaded' }}"
+      then:
+        - action: notify.send_message
+          target:
+            entity_id: notify.s22_tobin
+          data:
+            title: Home maintenance
+            message: The Hue bridge is still not set up a quarter of an hour after Home Assistant started.
+  mode: single
+
 # The air conditioning in the living room starts when the phone comes into the zone "Near home",
 # a circle of 15 km around the house made in Home Assistant's web interface (about twenty minutes
 # by car; work has to lie outside it). A zone and not a distance worked out here: the phone only
