@@ -37,9 +37,9 @@
               after_offset: "-00:25:00"
             - condition: time
               before: "23:00:00"
-          # The Hue zone "Basis licht" (ceiling light by the TV and the kitchen LED strip) and not
-          # the rooms' own scenes: a room scene switches on every light in the room, the kitchen
-          # table light included.
+          # The Hue zone "Basis licht" (ceiling light by the TV and the kitchen LED strip): one
+          # scene for the two of them. The spots at the kitchen table, the Hue room "Keuken
+          # tafel", are not in it and stay as they are.
           # Brighter than the scene's own level (143 of 255), in the scene's warm colour. Around
           # sunset it fades in over five minutes; when coming home in the dark it is there in a
           # few seconds.
@@ -60,7 +60,9 @@
             - variables:
                 lit: >-
                   {% set ns = namespace(lit=[]) %}
-                  {% for e in ['light.living_room_plafond_tv', 'light.kitchen_keuken_led', 'light.kitchen_keuken_tafel']
+                  {% for e in ['light.living_room_plafond_tv', 'light.kitchen_keuken_led',
+                                'light.kitchen_keuken_tafel', 'light.keuken_tafel_tafel_spot_1',
+                                'light.keuken_tafel_pendant_spot_1']
                      if is_state(e, 'on') and state_attr(e, 'brightness') | int(0) > 90 %}
                   {% set ns.lit = ns.lit + [e] %}
                   {% endfor %}
@@ -77,8 +79,8 @@
 
 # Sleep as Android works out the bedtime itself, from the next alarm and the sleep goal set in
 # the app, and reports it as "time to bed" (seen on 2026-12-12 at 22:45 for an alarm at 09:00).
-# "Still downstairs" is a light being on in the living room or the kitchen: there is no motion
-# sensor. Each round is three slow dips to about a third of a light's own brightness and back;
+# "Still downstairs" is a light being on in the living room, in the kitchen or at the kitchen
+# table (three rooms in Hue): there is no motion sensor. Each round is three slow dips to about a third of a light's own brightness and back;
 # rounds come every five minutes, for an hour at most, and stop once those lights are off.
 # Only brightness is sent, to lights that are on: nothing is switched on and no colour changes.
 # A round that happens to run at 23:00 sharp can undo that evening's dimming.
@@ -116,12 +118,17 @@
               - condition: state
                 entity_id: light.kitchen_kitchen
                 state: "on"
+              - condition: state
+                entity_id: light.keuken_tafel_keuken_tafel
+                state: "on"
         sequence:
           # Taken again every round, so that a level changed in between is the one returned to.
           - variables:
               lit: >-
                 {% set ns = namespace(lit=[]) %}
-                {% for e in ['light.living_room_plafond_tv', 'light.kitchen_keuken_led', 'light.kitchen_keuken_tafel']
+                {% for e in ['light.living_room_plafond_tv', 'light.kitchen_keuken_led',
+                              'light.kitchen_keuken_tafel', 'light.keuken_tafel_tafel_spot_1',
+                              'light.keuken_tafel_pendant_spot_1']
                    if is_state(e, 'on') %}
                 {% set ns.lit = ns.lit + [{'entity_id': e, 'brightness': state_attr(e, 'brightness') | int(128)}] %}
                 {% endfor %}
@@ -286,6 +293,7 @@
         entity_id:
           - light.living_room_living_room
           - light.kitchen_kitchen
+          - light.keuken_tafel_keuken_tafel
           - light.bedroom_tobin_bedroom_tobin
       continue_on_error: true
     # Only the ones that are running: each command to Daikin counts against its daily limit, and

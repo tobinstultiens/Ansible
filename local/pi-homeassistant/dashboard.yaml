@@ -70,10 +70,11 @@ views:
                 entity_id:
                   - light.living_room_living_room
                   - light.kitchen_kitchen
+                  - light.keuken_tafel_keuken_tafel
                   - light.bedroom_tobin_bedroom_tobin
             icon_tap_action: *lights_off
           # The four scenes are those of the Hue zone "Basis licht": the ceiling light by the TV
-          # and the kitchen LED strip, without the kitchen table light.
+          # and the kitchen LED strip, without the kitchen table spots.
           - type: tile
             entity: scene.basis_licht_relax
             name: Relax
@@ -163,13 +164,17 @@ views:
             name: Living room
             features:
               - type: light-brightness
+          # The Hue room "Kitchen" is only the LED strip since the kitchen table got a room of its
+          # own in Hue.
           - type: tile
             entity: light.kitchen_kitchen
             name: Kitchen
             features:
               - type: light-brightness
+          # The Hue room "Keuken tafel": the spot that used to be in "Kitchen" (Keuken tafel) and
+          # the two added later (Tafel spot 1 and Pendant spot 1), as one light.
           - type: tile
-            entity: light.kitchen_keuken_tafel
+            entity: light.keuken_tafel_keuken_tafel
             name: Kitchen table
             features:
               - type: light-brightness
