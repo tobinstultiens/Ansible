@@ -68,7 +68,7 @@ The automations kept in git are in `local/pi-homeassistant/automations.yaml`. `p
 
 ### Dashboard
 
-The dashboard "Home" in the sidebar is `local/pi-homeassistant/dashboard.yaml`: a tab with shortcuts and controls, and a tab with every automation next to the things it watches. `pi.yml` copies it to the Pi as `dashboard_ansible.yaml`; `local/pi-homeassistant/lovelace.yaml` puts it in the sidebar. It cannot be edited in the web interface: change the file, run `pi.yml` and reload the page (no restart needed for that). The dashboards made in the web interface, "Overview" included, are left alone.
+The dashboard "Home" in the sidebar is `local/pi-homeassistant/dashboard.yaml`: a tab with shortcuts and controls, a tab with every automation next to the things it watches, and a tab with the energy use that the plugs and the air conditioners measure. `pi.yml` copies it to the Pi as `dashboard_ansible.yaml`; `local/pi-homeassistant/lovelace.yaml` puts it in the sidebar. It cannot be edited in the web interface: change the file, run `pi.yml` and reload the page (no restart needed for that). The dashboards made in the web interface, "Overview" included, are left alone.
 
 ### Matter
 

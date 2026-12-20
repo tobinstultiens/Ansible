@@ -2,8 +2,9 @@
 # file to the Pi as dashboard_ansible.yaml; lovelace.yaml puts it in the sidebar. It cannot be
 # edited in the web interface: change it here, run pi.yml and reload the page.
 #
-# Two tabs: "Home" with the shortcuts and controls, "Automations" with each automation from
-# automations.yaml next to the things it watches. Only Home Assistant's own cards are used.
+# Three tabs: "Home" with the shortcuts and controls, "Automations" with each automation from
+# automations.yaml next to the things it watches, and "Energy" with what the plugs and the air
+# conditioning measure. Only Home Assistant's own cards are used.
 #
 # A tile that is a shortcut has to name an entity, which only gives it a place to hang on; what it
 # does is in tap_action. icon_tap_action repeats it, or tapping the icon would do the entity's own
@@ -491,3 +492,161 @@ views:
           - type: tile
             entity: sensor.bedroom_tobin_hue_wall_switch_module_2_battery
             name: Bedroom switch
+
+  # ---------------------------------------------------------------------------------------------
+  # Only what is measured: the three Tapo plugs and the two air conditioners. There is no meter
+  # for the whole house. The bars are worked out by Home Assistant from a counter that only goes
+  # up (this month's for a plug, this year's for an air conditioner), one bar a day.
+  - title: Energy
+    path: energy
+    icon: mdi:lightning-bolt
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Right now
+            icon: mdi:flash
+          - type: tile
+            entity: sensor.washok_wasmachine_current_consumption
+            name: Washing machine
+            icon: mdi:washing-machine
+          - type: tile
+            entity: sensor.washok_droger_current_consumption
+            name: Dryer
+            icon: mdi:tumble-dryer
+          - type: tile
+            entity: sensor.kitchen_licht_kasjes_current_consumption
+            name: Cabinet lights
+            icon: mdi:led-strip-variant
+          - type: history-graph
+            title: Last 24 hours
+            hours_to_show: 24
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.washok_wasmachine_current_consumption
+                name: Washing machine
+              - entity: sensor.washok_droger_current_consumption
+                name: Dryer
+              - entity: sensor.kitchen_licht_kasjes_current_consumption
+                name: Cabinet lights
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Plugs
+            icon: mdi:power-socket-de
+          - type: heading
+            heading: Washing machine
+            heading_style: subtitle
+            icon: mdi:washing-machine
+          - type: tile
+            entity: sensor.washok_wasmachine_today_s_consumption
+            name: Today
+          - type: tile
+            entity: sensor.washok_wasmachine_this_month_s_consumption
+            name: This month
+          - type: heading
+            heading: Dryer
+            heading_style: subtitle
+            icon: mdi:tumble-dryer
+          - type: tile
+            entity: sensor.washok_droger_today_s_consumption
+            name: Today
+          - type: tile
+            entity: sensor.washok_droger_this_month_s_consumption
+            name: This month
+          - type: heading
+            heading: Cabinet lights
+            heading_style: subtitle
+            icon: mdi:led-strip-variant
+          - type: tile
+            entity: sensor.kitchen_licht_kasjes_today_s_consumption
+            name: Today
+          - type: tile
+            entity: sensor.kitchen_licht_kasjes_this_month_s_consumption
+            name: This month
+          - type: statistics-graph
+            title: Per day
+            chart_type: bar
+            period: day
+            days_to_show: 30
+            stat_types:
+              - change
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.washok_wasmachine_this_month_s_consumption
+                name: Washing machine
+              - entity: sensor.washok_droger_this_month_s_consumption
+                name: Dryer
+              - entity: sensor.kitchen_licht_kasjes_this_month_s_consumption
+                name: Cabinet lights
+
+      # Daikin's cloud reports the use some hours late, so a day's bar can still grow the next
+      # morning and a late evening can land on the next day.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Air conditioning
+            icon: mdi:air-conditioner
+          - type: heading
+            heading: Living room
+            heading_style: subtitle
+            icon: mdi:sofa
+          - type: tile
+            entity: sensor.living_room_woonkamer_heating_monthly_electrical_consumption
+            name: Heating, month
+            icon: mdi:fire
+          - type: tile
+            entity: sensor.living_room_woonkamer_heating_yearly_electrical_consumption
+            name: Heating, year
+            icon: mdi:fire
+          - type: tile
+            entity: sensor.living_room_woonkamer_cooling_monthly_electrical_consumption
+            name: Cooling, month
+            icon: mdi:snowflake
+          - type: tile
+            entity: sensor.living_room_woonkamer_cooling_yearly_electrical_consumption
+            name: Cooling, year
+            icon: mdi:snowflake
+          - type: heading
+            heading: Bedroom
+            heading_style: subtitle
+            icon: mdi:bed
+          - type: tile
+            entity: sensor.bedroom_tobin_slaapkamer_heating_monthly_electrical_consumption
+            name: Heating, month
+            icon: mdi:fire
+          - type: tile
+            entity: sensor.bedroom_tobin_slaapkamer_heating_yearly_electrical_consumption
+            name: Heating, year
+            icon: mdi:fire
+          - type: tile
+            entity: sensor.bedroom_tobin_slaapkamer_cooling_monthly_electrical_consumption
+            name: Cooling, month
+            icon: mdi:snowflake
+          - type: tile
+            entity: sensor.bedroom_tobin_slaapkamer_cooling_yearly_electrical_consumption
+            name: Cooling, year
+            icon: mdi:snowflake
+          - type: statistics-graph
+            title: Per day
+            chart_type: bar
+            period: day
+            days_to_show: 30
+            stat_types:
+              - change
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.living_room_woonkamer_heating_yearly_electrical_consumption
+                name: Living room heating
+              - entity: sensor.bedroom_tobin_slaapkamer_heating_yearly_electrical_consumption
+                name: Bedroom heating
+              - entity: sensor.living_room_woonkamer_cooling_yearly_electrical_consumption
+                name: Living room cooling
+              - entity: sensor.bedroom_tobin_slaapkamer_cooling_yearly_electrical_consumption
+                name: Bedroom cooling
