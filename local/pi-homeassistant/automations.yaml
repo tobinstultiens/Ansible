@@ -5,9 +5,15 @@
 #
 # Copied as it is and not templated, so Home Assistant's own {{ ... }} can be used.
 
+# The dimming starts an hour before bedtime. Sleep as Android only reports the bedtime once it is
+# there (see bedtime_reminder), so it is worked out here from the next alarm: on 2026-12-22 the
+# report came at 23:15 for an alarm at 07:00, 7:45 ahead. That follows from the sleep goal in the
+# app: when the goal changes there, change bedtime_before_alarm here.
 - id: evening_lights
   alias: Evening lights
-  description: Warm light around sunset or when coming home after dark, slowly dimmed from 23:00.
+  description: Warm light around sunset or when coming home after dark, slowly dimmed from an hour before bedtime (from 23:00 without an alarm for the next morning).
+  trigger_variables:
+    bedtime_before_alarm: "07:45:00"
   triggers:
     - trigger: sun
       event: sunset
@@ -17,9 +23,19 @@
       entity_id: person.admin
       to: home
       id: arrive
+    # A template and not a time trigger with an offset, so that an alarm that is only set after
+    # its dimming should have started still dims the lights, at once. The hours keep an alarm for
+    # a nap out of it.
+    - trigger: template
+      value_template: >-
+        {% set alarm = states('sensor.sleep_as_android_next_alarm') | as_datetime(none) %}
+        {{ alarm is not none
+           and alarm - as_timedelta(bedtime_before_alarm) - timedelta(hours=1) <= now() < alarm
+           and (now().hour >= 20 or now().hour < 6) }}
+      id: night
     - trigger: time
       at: "23:00:00"
-      id: night
+      id: night_without_alarm
   conditions:
     - condition: state
       entity_id: person.admin
@@ -42,20 +58,31 @@
           # tafel", are not in it and stay as they are.
           # Brighter than the scene's own level (143 of 255), in the scene's warm colour. Around
           # sunset it fades in over five minutes; when coming home in the dark it is there in a
-          # few seconds.
+          # few seconds. Once the dimming has started (an early alarm, or a late sunset in summer)
+          # it comes on at the dimmed level instead.
           sequence:
+            - variables:
+                dimmed: >-
+                  {% set alarm = states('sensor.sleep_as_android_next_alarm') | as_datetime(none) %}
+                  {{ alarm is not none
+                     and alarm - as_timedelta(bedtime_before_alarm) - timedelta(hours=1) <= now() < alarm }}
             - action: hue.activate_scene
               target:
                 entity_id: scene.basis_licht_relax
               data:
-                brightness: 215
+                brightness: "{{ 90 if dimmed else 215 }}"
                 transition: "{{ 300 if trigger.id == 'sunset' else 5 }}"
         # Dims over four minutes, to about a third of full brightness (90 of 255). Only lights
         # that are on and brighter than that are touched, each on its own and keeping its
         # colour: nothing is switched on and nothing is made brighter.
+        # At 23:00 only when there is no alarm before noon the next day to work out a bedtime from.
         - conditions:
-            - condition: trigger
-              id: night
+            - condition: template
+              value_template: >-
+                {% set alarm = states('sensor.sleep_as_android_next_alarm') | as_datetime(none) %}
+                {{ trigger.id == 'night'
+                   or (trigger.id == 'night_without_alarm'
+                       and (alarm is none or alarm > today_at('12:00') + timedelta(days=1))) }}
           sequence:
             - variables:
                 lit: >-
@@ -78,12 +105,14 @@
   mode: single
 
 # Sleep as Android works out the bedtime itself, from the next alarm and the sleep goal set in
-# the app, and reports it as "time to bed" (seen on 2026-12-12 at 22:45 for an alarm at 09:00).
+# the app, and reports it as "time to bed" (seen on 2026-12-22 at 23:15 for an alarm at 07:00).
 # "Still downstairs" is a light being on in the living room, in the kitchen or at the kitchen
-# table (three rooms in Hue): there is no motion sensor. Each round is three slow dips to about a third of a light's own brightness and back;
-# rounds come every five minutes, for an hour at most, and stop once those lights are off.
+# table (three rooms in Hue): there is no motion sensor. Each round is three slow dips to about a
+# third of a light's own brightness and back, five seconds down and five seconds up; rounds come
+# every five minutes, for an hour at most, and stop once those lights are off.
 # Only brightness is sent, to lights that are on: nothing is switched on and no colour changes.
-# A round that happens to run at 23:00 sharp can undo that evening's dimming.
+# The dimming of evening_lights starts an hour earlier; a round that runs during its four minutes
+# (when the alarm is set late) can undo it.
 - id: bedtime_reminder
   alias: Bedtime reminder
   description: Pulses the downstairs lights that are on when Sleep as Android says it is time for bed, every five minutes until they are off.
@@ -146,8 +175,8 @@
                               entity_id: "{{ repeat.item.entity_id }}"
                             data:
                               brightness: "{{ [(repeat.item.brightness * 0.3) | int, 1] | max }}"
-                              transition: 1
-                - delay: "00:00:02"
+                              transition: 5
+                - delay: "00:00:06"
                 # A light switched off during the dip stays off.
                 - repeat:
                     for_each: "{{ lit }}"
@@ -159,8 +188,8 @@
                               entity_id: "{{ repeat.item.entity_id }}"
                             data:
                               brightness: "{{ repeat.item.brightness }}"
-                              transition: 1
-                - delay: "00:00:02"
+                              transition: 5
+                - delay: "00:00:06"
           - delay: "00:05:00"
   mode: single
   max_exceeded: silent
