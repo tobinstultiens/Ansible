@@ -607,3 +607,33 @@
               data:
                 temperature: 24
   mode: single
+
+# The steps since midnight come from Health Connect on the phone, through the sensor "Daily steps"
+# of the companion app, which is off until it is switched on there (Settings > Companion app >
+# Manage sensors). The app sends its sensors about every quarter of an hour, so the count can be a
+# little behind. Without a count (sensor off, or no contact with the phone since a restart) there
+# is no message. The length of the walk is worked out at 100 steps a minute, rounded up to five
+# minutes.
+- id: walk_reminder
+  alias: Walk reminder
+  description: Notifies the phone at 19:00 to go for a walk when the day's 10,000 steps have not been reached yet.
+  triggers:
+    - trigger: time
+      at: "19:00:00"
+  variables:
+    step_goal: 10000
+    steps: "{{ states('sensor.s22_tobin_daily_steps') | int(-1) }}"
+  conditions:
+    - condition: template
+      value_template: "{{ 0 <= steps < step_goal }}"
+  actions:
+    - action: notify.send_message
+      target:
+        entity_id: notify.s22_tobin
+      data:
+        title: Time for a walk
+        message: >-
+          {% set left = step_goal - steps %}
+          {{ '{:,}'.format(steps) }} steps so far, {{ '{:,}'.format(left) }} to go: a walk of
+          about {{ (left / 500) | round(0, 'ceil') | int * 5 }} minutes.
+  mode: single

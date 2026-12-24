@@ -443,6 +443,25 @@ views:
       - type: grid
         cards:
           - type: heading
+            heading: Health
+            icon: mdi:walk
+          - type: tile
+            entity: automation.walk_reminder
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: sensor.s22_tobin_daily_steps
+            name: Steps today
+            icon: mdi:shoe-print
+            grid_options:
+              columns: 12
+
+      - type: grid
+        cards:
+          - type: heading
             heading: Maintenance
             icon: mdi:wrench
           - type: tile
