@@ -1,0 +1,398 @@
+# The dashboard "Thermometer" of the Home Assistant on the Raspberry Pi: the ThermoWorks RFX
+# Gateway and its RFX Meat probes, read from ThermoWorks' cloud once a minute. Kept in git and
+# changed like dashboard.yaml; lovelace.yaml puts it in the sidebar.
+#
+# Nothing can be sent to the probes. The target and the alert are Home Assistant's own
+# (input_number.yaml and input_boolean.yaml) and separate from the alarms in the ThermoWorks app;
+# the automation "Thermometer messages" acts on them. The app's alarm limits are left out: for
+# some probes they arrive in the wrong unit (74 °C as 23.3 °C).
+#
+# The entity names hold the gateway's address and the probes' serial numbers; the names shown are
+# the ones given in the ThermoWorks app. Channel 0 is the core temperature the probe works out
+# itself, channels 1 to 4 are its sensors, counted from the tip.
+
+title: Thermometer
+
+views:
+  - title: Probes
+    path: probes
+    icon: mdi:grill
+    type: sections
+    max_columns: 4
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Zwart
+            icon: mdi:thermometer
+          - type: tile
+            entity: sensor.m100341755_ch_0_temperature
+            name: Core
+            icon: mdi:thermometer
+            color: dark-grey
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: input_number.thermometer_zwart_target
+            name: Target
+            icon: mdi:thermometer-check
+            color: dark-grey
+            grid_options:
+              columns: 12
+            features:
+              - type: numeric-input
+                style: buttons
+          - type: tile
+            entity: input_boolean.thermometer_zwart_alert
+            name: Message at target
+            icon: mdi:bell
+            color: dark-grey
+            grid_options:
+              columns: 12
+            tap_action:
+              action: toggle
+          - type: history-graph
+            title: Last 12 hours
+            hours_to_show: 12
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.m100341755_ch_0_temperature
+                name: Core
+              - entity: input_number.thermometer_zwart_target
+                name: Target
+              - entity: sensor.m100341755_ch_1_temperature
+                name: Sensor 1
+              - entity: sensor.m100341755_ch_2_temperature
+                name: Sensor 2
+              - entity: sensor.m100341755_ch_3_temperature
+                name: Sensor 3
+              - entity: sensor.m100341755_ch_4_temperature
+                name: Sensor 4
+          - type: tile
+            entity: sensor.m100341755_ch_1_temperature
+            name: Sensor 1 (tip)
+          - type: tile
+            entity: sensor.m100341755_ch_2_temperature
+            name: Sensor 2
+          - type: tile
+            entity: sensor.m100341755_ch_3_temperature
+            name: Sensor 3
+          - type: tile
+            entity: sensor.m100341755_ch_4_temperature
+            name: Sensor 4
+          - type: tile
+            entity: sensor.m100341755_battery
+            name: Battery
+          - type: tile
+            entity: sensor.m100341755_signal
+            name: Signal
+          - type: tile
+            entity: sensor.m100341755_last_seen
+            name: Last contact
+            icon: mdi:clock-outline
+            grid_options:
+              columns: 12
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Blauw
+            icon: mdi:thermometer
+          - type: tile
+            entity: sensor.m100344239_ch_0_temperature
+            name: Core
+            icon: mdi:thermometer
+            color: blue
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: input_number.thermometer_blauw_target
+            name: Target
+            icon: mdi:thermometer-check
+            color: blue
+            grid_options:
+              columns: 12
+            features:
+              - type: numeric-input
+                style: buttons
+          - type: tile
+            entity: input_boolean.thermometer_blauw_alert
+            name: Message at target
+            icon: mdi:bell
+            color: blue
+            grid_options:
+              columns: 12
+            tap_action:
+              action: toggle
+          - type: history-graph
+            title: Last 12 hours
+            hours_to_show: 12
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.m100344239_ch_0_temperature
+                name: Core
+              - entity: input_number.thermometer_blauw_target
+                name: Target
+              - entity: sensor.m100344239_ch_1_temperature
+                name: Sensor 1
+              - entity: sensor.m100344239_ch_2_temperature
+                name: Sensor 2
+              - entity: sensor.m100344239_ch_3_temperature
+                name: Sensor 3
+              - entity: sensor.m100344239_ch_4_temperature
+                name: Sensor 4
+          - type: tile
+            entity: sensor.m100344239_ch_1_temperature
+            name: Sensor 1 (tip)
+          - type: tile
+            entity: sensor.m100344239_ch_2_temperature
+            name: Sensor 2
+          - type: tile
+            entity: sensor.m100344239_ch_3_temperature
+            name: Sensor 3
+          - type: tile
+            entity: sensor.m100344239_ch_4_temperature
+            name: Sensor 4
+          - type: tile
+            entity: sensor.m100344239_battery
+            name: Battery
+          - type: tile
+            entity: sensor.m100344239_signal
+            name: Signal
+          - type: tile
+            entity: sensor.m100344239_last_seen
+            name: Last contact
+            icon: mdi:clock-outline
+            grid_options:
+              columns: 12
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Paars
+            icon: mdi:thermometer
+          - type: tile
+            entity: sensor.m100344241_ch_0_temperature
+            name: Core
+            icon: mdi:thermometer
+            color: purple
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: input_number.thermometer_paars_target
+            name: Target
+            icon: mdi:thermometer-check
+            color: purple
+            grid_options:
+              columns: 12
+            features:
+              - type: numeric-input
+                style: buttons
+          - type: tile
+            entity: input_boolean.thermometer_paars_alert
+            name: Message at target
+            icon: mdi:bell
+            color: purple
+            grid_options:
+              columns: 12
+            tap_action:
+              action: toggle
+          - type: history-graph
+            title: Last 12 hours
+            hours_to_show: 12
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.m100344241_ch_0_temperature
+                name: Core
+              - entity: input_number.thermometer_paars_target
+                name: Target
+              - entity: sensor.m100344241_ch_1_temperature
+                name: Sensor 1
+              - entity: sensor.m100344241_ch_2_temperature
+                name: Sensor 2
+              - entity: sensor.m100344241_ch_3_temperature
+                name: Sensor 3
+              - entity: sensor.m100344241_ch_4_temperature
+                name: Sensor 4
+          - type: tile
+            entity: sensor.m100344241_ch_1_temperature
+            name: Sensor 1 (tip)
+          - type: tile
+            entity: sensor.m100344241_ch_2_temperature
+            name: Sensor 2
+          - type: tile
+            entity: sensor.m100344241_ch_3_temperature
+            name: Sensor 3
+          - type: tile
+            entity: sensor.m100344241_ch_4_temperature
+            name: Sensor 4
+          - type: tile
+            entity: sensor.m100344241_battery
+            name: Battery
+          - type: tile
+            entity: sensor.m100344241_signal
+            name: Signal
+          - type: tile
+            entity: sensor.m100344241_last_seen
+            name: Last contact
+            icon: mdi:clock-outline
+            grid_options:
+              columns: 12
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Wit
+            icon: mdi:thermometer
+          - type: tile
+            entity: sensor.m100368284_ch_0_temperature
+            name: Core
+            icon: mdi:thermometer
+            color: light-grey
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: input_number.thermometer_wit_target
+            name: Target
+            icon: mdi:thermometer-check
+            color: light-grey
+            grid_options:
+              columns: 12
+            features:
+              - type: numeric-input
+                style: buttons
+          - type: tile
+            entity: input_boolean.thermometer_wit_alert
+            name: Message at target
+            icon: mdi:bell
+            color: light-grey
+            grid_options:
+              columns: 12
+            tap_action:
+              action: toggle
+          - type: history-graph
+            title: Last 12 hours
+            hours_to_show: 12
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.m100368284_ch_0_temperature
+                name: Core
+              - entity: input_number.thermometer_wit_target
+                name: Target
+              - entity: sensor.m100368284_ch_1_temperature
+                name: Sensor 1
+              - entity: sensor.m100368284_ch_2_temperature
+                name: Sensor 2
+              - entity: sensor.m100368284_ch_3_temperature
+                name: Sensor 3
+              - entity: sensor.m100368284_ch_4_temperature
+                name: Sensor 4
+          - type: tile
+            entity: sensor.m100368284_ch_1_temperature
+            name: Sensor 1 (tip)
+          - type: tile
+            entity: sensor.m100368284_ch_2_temperature
+            name: Sensor 2
+          - type: tile
+            entity: sensor.m100368284_ch_3_temperature
+            name: Sensor 3
+          - type: tile
+            entity: sensor.m100368284_ch_4_temperature
+            name: Sensor 4
+          - type: tile
+            entity: sensor.m100368284_battery
+            name: Battery
+          - type: tile
+            entity: sensor.m100368284_signal
+            name: Signal
+          - type: tile
+            entity: sensor.m100368284_last_seen
+            name: Last contact
+            icon: mdi:clock-outline
+            grid_options:
+              columns: 12
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: All probes
+            icon: mdi:chart-line
+          - type: history-graph
+            title: Core temperatures
+            hours_to_show: 12
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.m100341755_ch_0_temperature
+                name: Zwart
+              - entity: sensor.m100344239_ch_0_temperature
+                name: Blauw
+              - entity: sensor.m100344241_ch_0_temperature
+                name: Paars
+              - entity: sensor.m100368284_ch_0_temperature
+                name: Wit
+              - entity: sensor.14_2b_2f_ce_ea_64_ch_1_temperature
+                name: Air probe
+
+      # The air probe and the Billows fan only show while they are connected.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Gateway
+            icon: mdi:router-wireless
+          - type: tile
+            entity: sensor.14_2b_2f_ce_ea_64_ch_1_temperature
+            name: Air probe
+            icon: mdi:thermometer
+            color: deep-orange
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: sensor.14_2b_2f_ce_ea_64_ch_1_temperature
+                state_not: unavailable
+          - type: tile
+            entity: sensor.14_2b_2f_ce_ea_64_fan_state
+            name: Fan
+            icon: mdi:fan
+            visibility:
+              - condition: state
+                entity: sensor.14_2b_2f_ce_ea_64_fan_state
+                state_not: unavailable
+          - type: tile
+            entity: sensor.14_2b_2f_ce_ea_64_fan_set_temperature
+            name: Fan target
+            icon: mdi:thermometer-check
+            visibility:
+              - condition: state
+                entity: sensor.14_2b_2f_ce_ea_64_fan_set_temperature
+                state_not: unavailable
+          - type: tile
+            entity: sensor.14_2b_2f_ce_ea_64_battery
+            name: Battery
+          - type: tile
+            entity: sensor.14_2b_2f_ce_ea_64_signal
+            name: Wi-Fi
+          - type: tile
+            entity: sensor.14_2b_2f_ce_ea_64_last_seen
+            name: Last contact
+            icon: mdi:clock-outline
+            grid_options:
+              columns: 12
+          # A free ThermoWorks key allows 3,000 requests a day, one per update: not below 30 seconds.
+          - type: tile
+            entity: number.thermoworks_cloud_scan_interval
+            name: Update every
+            icon: mdi:update
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: automation.thermometer_messages
+            name: Messages
+            icon: mdi:message-alert
+            grid_options:
+              columns: 12

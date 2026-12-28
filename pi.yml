@@ -24,8 +24,17 @@
     # https://github.com/jwillemsen/daikin_onecta/releases (6.x needs Home Assistant 2026.12 or newer)
     pi_daikin_onecta_version: "6.2.4"
     pi_daikin_onecta_dir: "{{ pi_homeassistant_dir }}/custom_components/daikin_onecta"
-    # The line in Home Assistant's configuration.yaml that reads in the dashboard kept in git.
-    pi_lovelace_line: "lovelace: !include lovelace_ansible.yaml"
+    # The ThermoWorks Cloud custom integration, pinned and raised by hand for the same reasons:
+    # https://github.com/a2hill/ha-thermoworks-cloud/releases
+    pi_thermoworks_version: "0.2.1"
+    pi_thermoworks_dir: "{{ pi_homeassistant_dir }}/custom_components/thermoworks_cloud"
+    # The sections of Home Assistant's configuration.yaml that are kept in git, each in a file of
+    # that name in local/pi-homeassistant: the registration of the dashboards, and the thermometer's
+    # targets and alerts.
+    pi_configuration_sections:
+      - lovelace
+      - input_number
+      - input_boolean
     # Reverse-proxy trust, as in docker/homeassistant.yml (the reasons are written out there).
     # Traefik runs in a container on the NUC; Docker rewrites the sender of what it forwards into
     # the tailnet to the NUC's own Tailscale address, so that one address is the proxy. Home
@@ -196,6 +205,43 @@
               - --wildcards
               - "*/custom_components/daikin_onecta/*"
 
+    # --- ThermoWorks ---------------------------------------------------------------
+    # The RFX Gateway sends its readings to ThermoWorks' cloud, and this custom integration reads
+    # the gateway and its probes from there. Installed the same way as Daikin Onecta above;
+    # the account is linked by hand afterwards (README.md, "ThermoWorks thermometer").
+    - name: Read the installed ThermoWorks Cloud version
+      ansible.builtin.slurp:
+        src: "{{ pi_thermoworks_dir }}/manifest.json"
+      register: pi_thermoworks_manifest
+      failed_when: false
+
+    - name: Install the ThermoWorks Cloud custom component
+      when: >-
+        (pi_thermoworks_manifest.content | default('e30=') | b64decode | from_json).version | default('')
+        != pi_thermoworks_version
+      notify: Restart homeassistant
+      block:
+        - name: Remove the other ThermoWorks Cloud version
+          ansible.builtin.file:
+            path: "{{ pi_thermoworks_dir }}"
+            state: absent
+
+        - name: Ensure the ThermoWorks Cloud dir exists
+          ansible.builtin.file:
+            path: "{{ pi_thermoworks_dir }}"
+            state: directory
+            mode: "0755"
+
+        - name: Unpack the ThermoWorks Cloud custom component
+          ansible.builtin.unarchive:
+            src: "https://github.com/a2hill/ha-thermoworks-cloud/archive/refs/tags/v{{ pi_thermoworks_version }}.tar.gz"
+            dest: "{{ pi_thermoworks_dir }}"
+            remote_src: true
+            extra_opts:
+              - --strip-components=3
+              - --wildcards
+              - "*/custom_components/thermoworks_cloud/*"
+
     # Host networking, unlike the one on the NUC: finding devices on the home network (mDNS, SSDP,
     # broadcasts) does not work from behind Docker's bridge. /run/dbus is for Bluetooth.
     - name: Start homeassistant
@@ -237,44 +283,51 @@
         insertafter: '^automation:'
       notify: Restart homeassistant
 
-    # --- Dashboard -----------------------------------------------------------------
-    # The dashboard kept in git (local/pi-homeassistant/dashboard.yaml) is one more entry in the
-    # sidebar, next to the dashboards made in the web interface. Home Assistant reads the dashboard
-    # file again on every reload of the page, so only its registration (lovelace.yaml and the line
-    # in configuration.yaml) needs a restart.
-    - name: Copy the dashboard kept in git
+    # --- Dashboards and helpers ----------------------------------------------------
+    # The dashboards kept in git (local/pi-homeassistant/dashboard*.yaml) are entries of their own in
+    # the sidebar, next to the dashboards made in the web interface. Home Assistant reads a dashboard
+    # file again on every reload of the page, so only the sections of configuration.yaml need a
+    # restart.
+    - name: Copy the dashboards kept in git
       ansible.builtin.copy:
-        src: local/pi-homeassistant/dashboard.yaml
-        dest: "{{ pi_homeassistant_dir }}/dashboard_ansible.yaml"
+        src: "local/pi-homeassistant/{{ item }}.yaml"
+        dest: "{{ pi_homeassistant_dir }}/{{ item }}_ansible.yaml"
         mode: "0644"
+      loop:
+        - dashboard
+        - dashboard_thermometer
 
-    - name: Copy the registration of the dashboard kept in git
+    - name: Copy the sections of the configuration kept in git
       ansible.builtin.copy:
-        src: local/pi-homeassistant/lovelace.yaml
-        dest: "{{ pi_homeassistant_dir }}/lovelace_ansible.yaml"
+        src: "local/pi-homeassistant/{{ item }}.yaml"
+        dest: "{{ pi_homeassistant_dir }}/{{ item }}_ansible.yaml"
         mode: "0644"
+      loop: "{{ pi_configuration_sections }}"
       notify: Restart homeassistant
 
-    # A second `lovelace:` in configuration.yaml would stop Home Assistant at start-up, so a
-    # section that somebody wrote there by hand is reported and not added to.
+    # The same section twice in configuration.yaml would stop Home Assistant at start-up or lose one
+    # of the two, so a section that somebody wrote there by hand is reported and not added to.
     - name: Read Home Assistant's configuration
       ansible.builtin.slurp:
         src: "{{ pi_homeassistant_dir }}/configuration.yaml"
       register: pi_configuration
 
-    - name: Check that configuration.yaml has no lovelace section of its own
+    - name: Check that configuration.yaml has no such section of its own
       ansible.builtin.assert:
         that: >-
           (pi_configuration.content | b64decode).splitlines()
-          | select('match', '^lovelace:') | reject('equalto', pi_lovelace_line) | list | length == 0
+          | select('match', '^' ~ item ~ ':')
+          | reject('equalto', item ~ ': !include ' ~ item ~ '_ansible.yaml') | list | length == 0
         fail_msg: >-
-          configuration.yaml on the Pi already has a `lovelace:` section. Move it into
-          local/pi-homeassistant/lovelace.yaml and remove it there, then run this playbook again.
+          configuration.yaml on the Pi already has a `{{ item }}:` section. Move it into
+          local/pi-homeassistant/{{ item }}.yaml and remove it there, then run this playbook again.
+      loop: "{{ pi_configuration_sections }}"
 
-    - name: Have Home Assistant read the registration of the dashboard
+    - name: Have Home Assistant read the sections kept in git
       ansible.builtin.lineinfile:
         path: "{{ pi_homeassistant_dir }}/configuration.yaml"
-        line: "{{ pi_lovelace_line }}"
+        line: "{{ item }}: !include {{ item }}_ansible.yaml"
+      loop: "{{ pi_configuration_sections }}"
       notify: Restart homeassistant
 
     # --- .storage/http -------------------------------------------------------------

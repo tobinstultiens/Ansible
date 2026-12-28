@@ -1,9 +1,10 @@
 # The `lovelace:` section of the Home Assistant on the Raspberry Pi. pi.yml copies this file to the
 # Pi as lovelace_ansible.yaml and adds the one line to configuration.yaml that reads it in.
 #
-# It only adds the dashboard kept in git (dashboard.yaml here) to the sidebar. The dashboards made
-# in the web interface, "Overview" included, are not touched. A change here needs a restart of
-# Home Assistant; a change to the dashboard itself only a reload of the page.
+# It only adds the dashboards kept in git (dashboard.yaml and dashboard_thermometer.yaml here) to
+# the sidebar. The dashboards made in the web interface, "Overview" included, are not touched. A
+# change here needs a restart of Home Assistant; a change to a dashboard itself only a reload of
+# the page.
 dashboards:
   # The name becomes the address (/dashboard-home) and has to hold a hyphen.
   dashboard-home:
@@ -11,4 +12,10 @@ dashboards:
     filename: dashboard_ansible.yaml
     title: Home
     icon: mdi:home-heart
+    show_in_sidebar: true
+  dashboard-thermometer:
+    mode: yaml
+    filename: dashboard_thermometer_ansible.yaml
+    title: Thermometer
+    icon: mdi:grill
     show_in_sidebar: true

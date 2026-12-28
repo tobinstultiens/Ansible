@@ -1,0 +1,31 @@
+# The target temperatures of the ThermoWorks probes, set on the dashboard "Thermometer". pi.yml
+# copies this file to the Pi as input_number_ansible.yaml and adds the line to configuration.yaml
+# that reads it in. Without `initial`, Home Assistant keeps the last value over a restart.
+thermometer_zwart_target:
+  name: Zwart target
+  icon: mdi:thermometer-check
+  min: 30
+  max: 100
+  step: 1
+  unit_of_measurement: °C
+thermometer_blauw_target:
+  name: Blauw target
+  icon: mdi:thermometer-check
+  min: 30
+  max: 100
+  step: 1
+  unit_of_measurement: °C
+thermometer_paars_target:
+  name: Paars target
+  icon: mdi:thermometer-check
+  min: 30
+  max: 100
+  step: 1
+  unit_of_measurement: °C
+thermometer_wit_target:
+  name: Wit target
+  icon: mdi:thermometer-check
+  min: 30
+  max: 100
+  step: 1
+  unit_of_measurement: °C

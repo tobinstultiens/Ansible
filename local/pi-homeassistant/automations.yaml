@@ -637,3 +637,133 @@
           {{ '{:,}'.format(steps) }} steps so far, {{ '{:,}'.format(left) }} to go: a walk of
           about {{ (left / 500) | round(0, 'ceil') | int * 5 }} minutes.
   mode: single
+
+# The targets and alerts are set on the dashboard "Thermometer". A template and not a numeric_state
+# trigger, so that it also goes off when the alert is switched on, or the target lowered, with the
+# probe already past it. The alert is switched off after its message, or a temperature that hovers
+# around the target would send one each time. While an alert is on, a probe that has not been heard
+# for twenty minutes is reported too: the readings come through the internet, and without them no
+# message would follow. Not sooner: at a steady temperature a probe was silent for eleven minutes
+# (seen on 2026-12-28).
+- id: thermometer_messages
+  alias: Thermometer messages
+  description: Notifies the phone when a ThermoWorks probe reaches its target, loses contact while its alert is on, or has a low battery.
+  triggers:
+    - trigger: template
+      id: target
+      value_template: >-
+        {{ is_state('input_boolean.thermometer_zwart_alert', 'on')
+           and states('sensor.m100341755_ch_0_temperature') | float(-100)
+               >= states('input_number.thermometer_zwart_target') | float(1000) }}
+      variables: &zwart
+        probe: Zwart
+        core: sensor.m100341755_ch_0_temperature
+        alert: input_boolean.thermometer_zwart_alert
+    - trigger: template
+      id: lost
+      value_template: >-
+        {% set seen = states('sensor.m100341755_last_seen') | as_datetime(none) %}
+        {{ is_state('input_boolean.thermometer_zwart_alert', 'on')
+           and (seen is none or now() - seen > timedelta(minutes=20)) }}
+      for: "00:02:00"
+      variables: *zwart
+    - trigger: numeric_state
+      id: battery
+      entity_id: sensor.m100341755_battery
+      below: 20
+      variables: *zwart
+    - trigger: template
+      id: target
+      value_template: >-
+        {{ is_state('input_boolean.thermometer_blauw_alert', 'on')
+           and states('sensor.m100344239_ch_0_temperature') | float(-100)
+               >= states('input_number.thermometer_blauw_target') | float(1000) }}
+      variables: &blauw
+        probe: Blauw
+        core: sensor.m100344239_ch_0_temperature
+        alert: input_boolean.thermometer_blauw_alert
+    - trigger: template
+      id: lost
+      value_template: >-
+        {% set seen = states('sensor.m100344239_last_seen') | as_datetime(none) %}
+        {{ is_state('input_boolean.thermometer_blauw_alert', 'on')
+           and (seen is none or now() - seen > timedelta(minutes=20)) }}
+      for: "00:02:00"
+      variables: *blauw
+    - trigger: numeric_state
+      id: battery
+      entity_id: sensor.m100344239_battery
+      below: 20
+      variables: *blauw
+    - trigger: template
+      id: target
+      value_template: >-
+        {{ is_state('input_boolean.thermometer_paars_alert', 'on')
+           and states('sensor.m100344241_ch_0_temperature') | float(-100)
+               >= states('input_number.thermometer_paars_target') | float(1000) }}
+      variables: &paars
+        probe: Paars
+        core: sensor.m100344241_ch_0_temperature
+        alert: input_boolean.thermometer_paars_alert
+    - trigger: template
+      id: lost
+      value_template: >-
+        {% set seen = states('sensor.m100344241_last_seen') | as_datetime(none) %}
+        {{ is_state('input_boolean.thermometer_paars_alert', 'on')
+           and (seen is none or now() - seen > timedelta(minutes=20)) }}
+      for: "00:02:00"
+      variables: *paars
+    - trigger: numeric_state
+      id: battery
+      entity_id: sensor.m100344241_battery
+      below: 20
+      variables: *paars
+    - trigger: template
+      id: target
+      value_template: >-
+        {{ is_state('input_boolean.thermometer_wit_alert', 'on')
+           and states('sensor.m100368284_ch_0_temperature') | float(-100)
+               >= states('input_number.thermometer_wit_target') | float(1000) }}
+      variables: &wit
+        probe: Wit
+        core: sensor.m100368284_ch_0_temperature
+        alert: input_boolean.thermometer_wit_alert
+    - trigger: template
+      id: lost
+      value_template: >-
+        {% set seen = states('sensor.m100368284_last_seen') | as_datetime(none) %}
+        {{ is_state('input_boolean.thermometer_wit_alert', 'on')
+           and (seen is none or now() - seen > timedelta(minutes=20)) }}
+      for: "00:02:00"
+      variables: *wit
+    - trigger: numeric_state
+      id: battery
+      entity_id: sensor.m100368284_battery
+      below: 20
+      variables: *wit
+    - trigger: numeric_state
+      id: battery
+      entity_id: sensor.14_2b_2f_ce_ea_64_battery
+      below: 20
+      variables:
+        probe: Gateway
+  actions:
+    - action: notify.send_message
+      target:
+        entity_id: notify.s22_tobin
+      data:
+        title: Thermometer
+        message: >-
+          {% if trigger.id == 'target' %}{{ probe }} is at {{ states(core, rounded=True) }} °C: target reached.
+          {% elif trigger.id == 'lost' %}{{ probe }}: no reading for twenty minutes. Check the probe and the gateway.
+          {% else %}{{ probe }}: battery low ({{ trigger.to_state.state | round(0) }}%).
+          {% endif %}
+    - if:
+        - condition: trigger
+          id: target
+      then:
+        - action: input_boolean.turn_off
+          target:
+            entity_id: "{{ alert }}"
+  mode: queued
+  max: 10

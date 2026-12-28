@@ -68,7 +68,7 @@ The automations kept in git are in `local/pi-homeassistant/automations.yaml`. `p
 
 ### Dashboard
 
-The dashboard "Home" in the sidebar is `local/pi-homeassistant/dashboard.yaml`: a tab with shortcuts and controls, a tab with every automation next to the things it watches, and a tab with the energy use that the plugs and the air conditioners measure. `pi.yml` copies it to the Pi as `dashboard_ansible.yaml`; `local/pi-homeassistant/lovelace.yaml` puts it in the sidebar. It cannot be edited in the web interface: change the file, run `pi.yml` and reload the page (no restart needed for that). The dashboards made in the web interface, "Overview" included, are left alone.
+The dashboard "Home" in the sidebar is `local/pi-homeassistant/dashboard.yaml`: a tab with shortcuts and controls, a tab with every automation next to the things it watches, and a tab with the energy use that the plugs and the air conditioners measure. `pi.yml` copies it to the Pi as `dashboard_ansible.yaml`; `local/pi-homeassistant/lovelace.yaml` puts it in the sidebar. It cannot be edited in the web interface: change the file, run `pi.yml` and reload the page (no restart needed for that). The dashboards made in the web interface, "Overview" included, are left alone. A second one, "Thermometer" (`dashboard_thermometer.yaml`), works the same way.
 
 ### Matter
 
@@ -89,3 +89,17 @@ Linking the account is done once, by hand:
 3. If the redirect back fails, My Home Assistant does not know this instance yet: open <https://my.home-assistant.io> and set the instance URL to `https://pi.<DOMAIN>`.
 
 Daikin's cloud allows a limited number of calls a day; the integration's default polling stays within it.
+
+### ThermoWorks thermometer
+
+The RFX Gateway sends its readings to ThermoWorks' cloud. `pi.yml` installs the [ThermoWorks Cloud](https://github.com/a2hill/ha-thermoworks-cloud) custom integration, which reads the gateway and the probes from there. Its version is pinned in `pi.yml` (`pi_thermoworks_version`) and raised by hand.
+
+Linking the account is done once, by hand:
+
+1. Log in at <https://cloud.thermoworks.com> with the account of the ThermoWorks app and create an API key under Settings → Account Settings → Integrations. It is shown only once.
+2. In Home Assistant: Settings → Devices & services → Add integration → "ThermoWorks Cloud" → "ThermoWorks Cloud (US)", and paste the key. An account on ETI's cloud (<https://cloud.etiltd.com>) has no key: choose "ETI Cloud (UK/International)" and log in with email address and password.
+3. On the integration's page, Configure → set the scan interval to 60 seconds. The default is 30 minutes, too slow for cooking. A free key allows 3,000 requests a day and one poll is one request, so do not go below 30 seconds.
+
+An API key can be limited to certain devices, so give it all of them. A probe added later only shows up after a reload of the integration (its page → ⋮ → Reload), and has to be added by hand to the dashboards, `input_number.yaml`, `input_boolean.yaml` and the automation "Thermometer messages" in `local/pi-homeassistant`.
+
+The dashboard "Thermometer" has a target temperature and an alert for each probe. With the alert on, the phone gets a message when the core temperature reaches the target, or when the probe has not been heard for twenty minutes. These are Home Assistant's own: nothing is sent to the probes, and the alarms in the ThermoWorks app work separately.

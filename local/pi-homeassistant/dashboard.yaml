@@ -292,6 +292,86 @@ views:
             name: Cooktop
             icon: mdi:stove
 
+      # The ThermoWorks thermometer: the core temperature of each RFX Meat probe, and the gateway's own
+      # air probe while one is plugged in. The rest, targets and alerts included, is on the dashboard
+      # "Thermometer" (dashboard_thermometer.yaml), which the heading opens.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Thermometer
+            icon: mdi:grill
+            tap_action:
+              action: navigate
+              navigation_path: /dashboard-thermometer
+          - type: tile
+            entity: sensor.m100341755_ch_0_temperature
+            name: Zwart
+            icon: mdi:thermometer
+            color: dark-grey
+          - type: tile
+            entity: sensor.m100344239_ch_0_temperature
+            name: Blauw
+            icon: mdi:thermometer
+            color: blue
+          - type: tile
+            entity: sensor.m100344241_ch_0_temperature
+            name: Paars
+            icon: mdi:thermometer
+            color: purple
+          - type: tile
+            entity: sensor.m100368284_ch_0_temperature
+            name: Wit
+            icon: mdi:thermometer
+            color: light-grey
+          - type: tile
+            entity: sensor.14_2b_2f_ce_ea_64_ch_1_temperature
+            name: Air probe
+            icon: mdi:thermometer
+            color: deep-orange
+            grid_options:
+              columns: 12
+            visibility:
+              - condition: state
+                entity: sensor.14_2b_2f_ce_ea_64_ch_1_temperature
+                state_not: unavailable
+          - type: history-graph
+            title: Last 12 hours
+            hours_to_show: 12
+            grid_options:
+              columns: 12
+            entities:
+              - entity: sensor.m100341755_ch_0_temperature
+                name: Zwart
+              - entity: sensor.m100344239_ch_0_temperature
+                name: Blauw
+              - entity: sensor.m100344241_ch_0_temperature
+                name: Paars
+              - entity: sensor.m100368284_ch_0_temperature
+                name: Wit
+              - entity: sensor.14_2b_2f_ce_ea_64_ch_1_temperature
+                name: Air probe
+          - type: heading
+            heading: Batteries
+            heading_style: subtitle
+            icon: mdi:battery
+          - type: tile
+            entity: sensor.m100341755_battery
+            name: Zwart
+          - type: tile
+            entity: sensor.m100344239_battery
+            name: Blauw
+          - type: tile
+            entity: sensor.m100344241_battery
+            name: Paars
+          - type: tile
+            entity: sensor.m100368284_battery
+            name: Wit
+          - type: tile
+            entity: sensor.14_2b_2f_ce_ea_64_battery
+            name: Gateway
+            grid_options:
+              columns: 12
+
   # ---------------------------------------------------------------------------------------------
   # One section per subject: first the automations (on or off, and when they last ran), then what
   # they look at. Tapping an automation opens it, with "Run actions" and its traces; tapping its
@@ -405,6 +485,31 @@ views:
           - type: tile
             entity: media_player.kitchen_keuken_wiim_sound
             name: Kitchen speaker
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Thermometer
+            icon: mdi:grill
+          - type: tile
+            entity: automation.thermometer_messages
+            grid_options:
+              columns: 12
+            state_content:
+              - state
+              - last_triggered
+          - type: tile
+            entity: input_boolean.thermometer_zwart_alert
+            name: Zwart alert
+          - type: tile
+            entity: input_boolean.thermometer_blauw_alert
+            name: Blauw alert
+          - type: tile
+            entity: input_boolean.thermometer_paars_alert
+            name: Paars alert
+          - type: tile
+            entity: input_boolean.thermometer_wit_alert
+            name: Wit alert
 
       - type: grid
         cards:

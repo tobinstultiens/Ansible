@@ -1,0 +1,15 @@
+# Whether a ThermoWorks probe sends a message to the phone once it reaches its target. The
+# automation "Thermometer messages" switches it off again after the message. Read in the same way
+# as input_number.yaml.
+thermometer_zwart_alert:
+  name: Zwart alert
+  icon: mdi:bell
+thermometer_blauw_alert:
+  name: Blauw alert
+  icon: mdi:bell
+thermometer_paars_alert:
+  name: Paars alert
+  icon: mdi:bell
+thermometer_wit_alert:
+  name: Wit alert
+  icon: mdi:bell
