@@ -1,0 +1,50 @@
+---
+# Requests for films and series, also from inside Jellyfin through the plugin Jellyfin Enhanced
+# (README.md, "Seerr"). Takes the place of Ombi, which stays until Seerr is set up.
+- name: Seerr
+  vars:
+    service: "seerr"
+    service_port: "5055"
+    service_labels: []
+
+  hosts: home
+  become: true
+  vars_files:
+    - ../vars/vault.yml
+    - ../vars/traefik_labels.yml
+
+  tasks:
+    # The container runs as its own user (UID 1000) and does not fix the ownership itself.
+    - name: Create config directory
+      ansible.builtin.file:
+        path: "{{ docker_config_dir }}/{{ service }}"
+        state: directory
+        owner: "1000"
+        group: "1000"
+        mode: "0755"
+
+    # On the proxy network and not behind the VPN: it only looks up titles and passes requests on
+    # to Radarr and Sonarr, which it reaches as vpn:7878 and vpn:8989.
+    - name: Start seerr
+      community.docker.docker_container:
+        image: ghcr.io/seerr-team/seerr:latest
+        name: "{{ service }}"
+        init: true
+        env:
+          TZ: "Europe/Amsterdam"
+        volumes:
+          - "{{ docker_config_dir }}/{{ service }}:/app/config"
+        restart_policy: unless-stopped
+        networks:
+          - name: proxy
+        security_opts:
+          - no-new-privileges
+        cap_drop:
+          - ALL
+        labels: "{{ (traefik_default_labels + service_labels) | items2dict }}"
+        healthcheck:
+          test: wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/settings/public || exit 1
+          interval: 30s
+          timeout: 5s
+          retries: 3
+          start_period: 60s

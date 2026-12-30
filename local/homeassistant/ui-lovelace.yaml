@@ -49,6 +49,12 @@ views:
               action: url
               url_path: "https://ombi.{{ DOMAIN }}"
           - type: button
+            name: Seerr
+            icon: mdi:movie-search
+            tap_action:
+              action: url
+              url_path: "https://seerr.{{ DOMAIN }}"
+          - type: button
             name: Calibre
             icon: mdi:book-open-page-variant
             tap_action:

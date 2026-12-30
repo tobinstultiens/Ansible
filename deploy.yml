@@ -36,6 +36,8 @@
   ansible.builtin.import_playbook: docker/jellyfin.yml
 - name: Ombi
   ansible.builtin.import_playbook: docker/ombi.yml
+- name: Seerr
+  ansible.builtin.import_playbook: docker/seerr.yml
 - name: Prowlarr
   ansible.builtin.import_playbook: docker/prowlarr.yml
 - name: Qbittorrent

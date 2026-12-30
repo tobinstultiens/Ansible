@@ -31,6 +31,20 @@ ansible-playbook -K k3s.yml
 
 While services move over, docker traefik keeps ports 80/443 and forwards the hosts listed in `vars/k3s.yml` to the cluster.
 
+## Seerr: requests from inside Jellyfin
+
+`docker/seerr.yml` runs [Seerr](https://docs.seerr.dev) at `seerr.<DOMAIN>`, behind Authelia. It handles films and series, not music. It takes the place of Ombi, which stays until Seerr is in use. The request button inside Jellyfin comes from the plugin [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced), which calls Seerr through the Jellyfin server.
+
+Set up once, by hand:
+
+1. Open `seerr.<DOMAIN>`, choose Jellyfin and sign in with a Jellyfin administrator: address `jellyfin`, port `8096`, no SSL. Pick the libraries and scan them.
+2. Add Radarr (`vpn`, port `7878`) and Sonarr (`vpn`, port `8989`), no SSL, each as the default server. Their API keys are under Settings → General in each. The root folder has to be the one Jellyfin's library reads.
+3. Settings → Users: turn on "Enable Jellyfin Sign-In" and give new users the permission to request. Then Users → "Import Jellyfin Users".
+4. Jellyfin: Dashboard → Plugins → Repositories → add `https://raw.githubusercontent.com/n00bcodr/jellyfin-plugins/main/manifest.json`, install "Jellyfin Enhanced" from the catalog and restart Jellyfin.
+5. Dashboard → Plugins → Jellyfin Enhanced → Seerr: turn on "Enable Seerr integration", URL `http://seerr:5055`, the API key from Seerr's Settings → General, "Test", "Apply". Under "Advanced URL Mappings", enter `https://jellyfin.<DOMAIN>|https://seerr.<DOMAIN>`, so that links open.
+
+The button shows in the browser and in the Android and iOS apps. Native TV apps (Android TV, Roku) draw their own screens and do not load it. LG's app does load Jellyfin's web page, but the plugin needs webOS newer than 6. The plugin supports Jellyfin 12 only, and Watchtower updates Jellyfin by itself: check the plugin before Jellyfin 13.
+
 ## Raspberry Pi: Home Assistant at home
 
 The NUC and the NAS stand in the old office. `pi.yml` puts a second Home Assistant on a Raspberry Pi (Raspberry Pi OS / Debian) at home, for the devices and automations on that network. It installs Tailscale and Docker, joins the Pi to the tailnet the NUC is on, and starts Home Assistant with host networking (so that it finds devices on the home network) and Watchtower. Docker traefik on the NUC keeps 80/443 and TLS and forwards `pi.<DOMAIN>` to the Pi over Tailscale (`vars/pi.yml`, `local/traefik/pi-routes.yml`). `homeassistant.<DOMAIN>` stays the one on the NUC; the two are not linked.
