@@ -47,7 +47,7 @@
   ansible.builtin.replace:
     path: "{{ k3s_local_kubeconfig }}"
     regexp: 'https://127\.0\.0\.1:6443'
-    replace: "https://{{ ansible_default_ipv4.address }}:6443"
+    replace: "https://{{ ansible_facts['default_ipv4']['address'] }}:6443"
     mode: "0600"
   delegate_to: localhost
   become: false

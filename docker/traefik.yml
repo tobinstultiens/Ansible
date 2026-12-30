@@ -8,7 +8,7 @@
         value: "true"
       - key: "traefik.http.middlewares.authelia.forwardauth.address"
         value: >-
-          {{ 'http://' ~ ansible_default_ipv4.address ~ ':' ~ k3s_authelia_nodeport
+          {{ 'http://' ~ ansible_facts['default_ipv4']['address'] ~ ':' ~ k3s_authelia_nodeport
              if authelia_on_k3s else 'http://authelia:9091' }}/api/authz/forward-auth
       - key: "traefik.http.middlewares.authelia.forwardauth.trustForwardHeader"
         value: "true"
