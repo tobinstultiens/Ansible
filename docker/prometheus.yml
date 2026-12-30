@@ -41,8 +41,8 @@
         network_mode: container:vpn
         state: healthy
         # Runs tini as PID 1 so orphaned children get reaped. Without it the
-        # prometheus binary is PID 1, and it never calls wait() — so every wget
-        # the healthcheck below spawns is left as a zombie. At 2 wgets / 30s that
+        # prometheus binary is PID 1, and it never calls wait() — so every process
+        # the healthcheck below spawns is left as a zombie. At 2 of them / 30s that
         # is ~17k dead PIDs a day; after ~2 weeks of uptime it exhausts
         # kernel.threads-max (253686 here), fork() starts failing host-wide and
         # sshd can no longer spawn session children (connections are accepted,
@@ -52,7 +52,9 @@
         init: true
         labels: "{{ (traefik_default_labels + service_labels) | items2dict }}"
         healthcheck:
-          test: sh -c 'wget -q --spider http://localhost:9090/-/healthy && wget -q -T 10 --tries=1 --spider http://1.1.1.1'
+          # The second half checks the VPN. Only a connection and no wget: http://1.1.1.1 redirects to
+          # https, and BusyBox's wget cannot read that certificate ("not RSA or ECDSA cert").
+          test: sh -c 'wget -q --spider http://localhost:9090/-/healthy && nc -z -w 5 1.1.1.1 443'
           interval: 30s
           timeout: 15s
           start_period: 60s
